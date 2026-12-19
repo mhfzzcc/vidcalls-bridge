@@ -1,64 +1,98 @@
-export interface VidCallsClientOptions {
-  baseUrl: string;
-  apiKey?: string;
-  sessionId?: string;
-  sessionToken?: string;
-  onSessionToken?: (token: string, sessionId: string) => void;
-  prefix?: string;
+export type CallType = 'video' | 'audio';
+export type SourceType = 'path' | 'url' | 'youtube';
+export type PrefixInput = string | string[];
+
+export interface VidCallsBridgeOptions {
+  sessionDir?: string;
+  binDir?: string;
+  mediaDir?: string;
+  prefix?: PrefixInput;
+  prefixes?: string[];
+  inheritStdio?: boolean;
+  checkDeps?: boolean;
   timeoutMs?: number;
   longTimeoutMs?: number;
 }
 
-export interface ServerSlotInfo {
-  active_calls: number;
-  max_calls: number;
-}
-
-export interface DepsInfo {
+export interface DepsStatus {
   ffmpeg: boolean;
   yt_dlp: boolean;
 }
 
-export interface QuotaInfo {
-  tier: 'free' | 'key';
-  unlimited: boolean;
-  limit?: number;
-  remaining?: number;
-  window?: string;
-  retry_after_sec?: number;
-}
-
 export interface ActiveCallInfo {
-  id: number;
-  target: string;
-  label: string;
-  state: string;
-  uptime_sec: number;
+  id?: number;
+  target?: string;
+  label?: string;
+  state?: string;
+  call_type?: CallType | string;
+  type?: CallType | string;
+  uptime_sec?: number;
+  [key: string]: unknown;
 }
 
-export interface BaseResponse {
+export interface BridgeStatus {
   ok: boolean;
-  code?: string;
+  code:
+    | 'READY'
+    | 'NOT_PAIRED'
+    | 'RECONNECTING'
+    | 'ENGINE_OFFLINE'
+    | 'ENGINE_TIMEOUT'
+    | 'ENGINE_ERROR'
+    | 'BINARY_MISSING'
+    | 'UNSUPPORTED_PLATFORM'
+    | string;
+  paired: boolean;
+  connected: boolean;
+  active_call: boolean;
+  jid?: string;
+  binary?: string;
+  platform?: string;
+  arch?: string;
+  call?: ActiveCallInfo;
+  deps?: DepsStatus;
+  message: string;
+}
+
+export interface EnsureReadyOptions {
+  allowActiveCall?: boolean;
+  requireYtDlp?: boolean;
+  prefix?: PrefixInput;
+}
+
+export interface EnsureReadyResult {
+  ready: boolean;
+  status: BridgeStatus;
+  text: string | null;
+}
+
+export interface ParsedCommand {
+  prefix: string;
+  cmd: string;
+  command: string;
+  args: string[];
+  text: string;
+  raw: string;
+}
+
+export interface NoticeDetail {
+  binary?: string;
+  platform?: string;
+  arch?: string;
+  deps?: Partial<DepsStatus>;
+  path?: string;
+  call?: ActiveCallInfo;
+  message?: string;
+  [key: string]: unknown;
+}
+
+export interface ErrorResponse {
+  ok: false;
+  code: string;
   message?: string;
   formatted?: string;
-}
-
-export interface StatusResponse extends BaseResponse {
-  paired?: boolean;
-  connected?: boolean;
-  jid?: string;
-  pairing_code?: string;
-  active_call?: boolean;
-  call?: ActiveCallInfo;
-  server?: ServerSlotInfo;
-  deps?: DepsInfo;
-  quota?: QuotaInfo;
-}
-
-export interface PairResponse extends BaseResponse {
-  session?: string;
-  session_token?: string;
-  pairing_code?: string;
+  status?: BridgeStatus;
+  [key: string]: unknown;
 }
 
 export interface SearchItem {
@@ -69,66 +103,92 @@ export interface SearchItem {
   url: string;
 }
 
-export interface SearchResponse extends BaseResponse {
-  query?: string;
-  items?: SearchItem[];
+export interface SearchSuccessResponse {
+  ok: true;
+  query: string;
+  items: SearchItem[];
+  [key: string]: unknown;
 }
 
-export interface CallPayload {
+export type SearchResponse = SearchSuccessResponse | ErrorResponse;
+
+export interface CallOptions {
   target: string;
+  type?: CallType | string;
+  path?: string;
+  file_path?: string;
   query?: string;
   video_url?: string;
+  audio_url?: string;
   title?: string;
   notify?: string;
+  prefix?: PrefixInput;
 }
 
-export interface CallResponse extends BaseResponse {
+export interface CallSuccessResponse {
+  ok: true;
   call_id?: number;
-  target?: string;
+  target: string;
   label?: string;
+  message?: string;
   title?: string;
   channel?: string;
   duration?: string;
   webpage_url?: string;
-  quota?: QuotaInfo;
-  status?: StatusResponse;
+  call_type: CallType | string;
+  source_type: SourceType | string;
+  [key: string]: unknown;
 }
 
-export interface HangupResponse extends BaseResponse {
-  stopped?: boolean;
-  status?: StatusResponse;
+export type CallResponse = CallSuccessResponse | ErrorResponse;
+
+export interface HangupSuccessResponse {
+  ok: true;
+  stopped: boolean;
+  [key: string]: unknown;
 }
 
-export interface EnsureReadyResult {
-  ready: boolean;
-  status: StatusResponse;
-  text: string | null;
-}
+export type HangupResponse = HangupSuccessResponse | ErrorResponse;
 
 export function formatVcNotice(
-  code?: string,
-  detail?: Record<string, any> | null,
-  prefix?: string
+  code: string,
+  detail?: NoticeDetail | null,
+  prefix?: PrefixInput
 ): string;
+export function normalizePrefixes(input?: PrefixInput | null): string[];
+export function normalizeCallType(input?: string | null): CallType | null;
+export function looksLikeLocalPath(input?: string | null): boolean;
+export function isHttpUrl(input?: string | null): boolean;
+export function isYouTubeUrl(input?: string | null): boolean;
+export function parseCommand(
+  text: string,
+  inputPrefixes?: PrefixInput
+): ParsedCommand | null;
 
-export class VidCallsClient {
-  baseUrl: string;
-  apiKey: string;
-  sessionId: string;
-  sessionToken: string;
-  prefix: string;
+export class VidCallsBridge {
+  sessionDir: string;
+  binDir: string;
+  mediaDir: string | null;
+  prefixes: string[];
+  primaryPrefix: string;
+  inheritStdio: boolean;
+  checkDeps: boolean;
   timeoutMs: number;
   longTimeoutMs: number;
 
-  constructor(options: VidCallsClientOptions);
-  getSessionToken(): string;
-  setSessionToken(token: string): void;
-  checkStatus(): Promise<StatusResponse>;
-  ensureReady(options?: { allowActiveCall?: boolean }): Promise<EnsureReadyResult>;
-  buildMenu(): Promise<string>;
-  requestPairing(phone: string): Promise<PairResponse>;
-  search(query: string): Promise<SearchResponse>;
-  call(payload: CallPayload): Promise<CallResponse>;
-  hangup(): Promise<HangupResponse>;
-  logout(): Promise<BaseResponse>;
+  constructor(options?: VidCallsBridgeOptions);
+  parseCommand(text: string): ParsedCommand | null;
+  start(): Promise<void>;
+  stop(): void;
+  checkStatus(): Promise<BridgeStatus>;
+  status(): Promise<BridgeStatus>;
+  ensureReady(options?: EnsureReadyOptions): Promise<EnsureReadyResult>;
+  buildMenu(usedPrefix?: PrefixInput): Promise<string>;
+  search(query: string, options?: { prefix?: PrefixInput }): Promise<SearchResponse>;
+  call(options: CallOptions): Promise<CallResponse>;
+  videoCall(options: Omit<CallOptions, 'type'>): Promise<CallResponse>;
+  voiceCall(options: Omit<CallOptions, 'type'>): Promise<CallResponse>;
+  hangup(options?: { prefix?: PrefixInput }): Promise<HangupResponse>;
 }
+
+export default VidCallsBridge;

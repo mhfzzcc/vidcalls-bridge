@@ -1,23 +1,33 @@
 {
   "name": "vidcalls-bridge",
   "version": "1.0.0",
-  "description": "Client & server bridge WhatsApp Video Call streaming YouTube",
+  "description": "Bridge JavaScript/TypeScript untuk Video Call & Telepon WhatsApp streaming YouTube/file lokal (Go + meowcaller)",
   "main": "src/index.js",
   "types": "src/index.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mhfzzcc/wa-bridge.git"
+  },
   "files": [
     "src",
+    "scripts",
     "README.md"
   ],
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js",
+    "download-bin": "node scripts/postinstall.js --force"
+  },
   "engines": {
     "node": ">=18.0.0"
   },
   "keywords": [
     "whatsapp",
     "video-call",
+    "voice-call",
     "baileys",
     "meowcaller",
     "youtube",
-    "bridge"
+    "ffmpeg"
   ],
   "license": "MIT"
 }
