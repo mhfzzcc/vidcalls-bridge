@@ -33,10 +33,10 @@ sudo pip3 install -U yt-dlp
 ## Pemasangan
 
 ```bash
-npm install github:mhfzzcc/wa-bridge
+npm install github:mhfzzcc/vidcalls-bridge
 ```
 
-Saat proses install selesai, `scripts/postinstall.js` otomatis mengunduh binary yang sesuai dari [GitHub Releases](https://github.com/mhfzzcc/wa-bridge/releases) ke folder `node_modules/vidcalls-bridge/bin/`.
+Saat proses install selesai, `scripts/postinstall.js` otomatis mengunduh binary yang sesuai dari [GitHub Releases](https://github.com/mhfzzcc/vidcalls-bridge/releases) ke folder `node_modules/vidcalls-bridge/bin/`.
 
 ### Jika Binary Belum Terunduh Otomatis
 Jika memakai `--ignore-scripts` atau package manager yang mematikan script `postinstall`, jalankan manual:
@@ -45,12 +45,12 @@ Jika memakai `--ignore-scripts` atau package manager yang mematikan script `post
 node node_modules/vidcalls-bridge/scripts/postinstall.js --force
 ```
 
-Atau unduh binary sesuai perangkat dari [halaman Releases](https://github.com/mhfzzcc/wa-bridge/releases), simpan di folder sendiri (misal `./vc-bin/`), jalankan `chmod +x`, lalu arahkan lewat opsi `binDir`.
+Atau unduh binary sesuai perangkat dari [halaman Releases](https://github.com/mhfzzcc/vidcalls-bridge/releases), simpan di folder sendiri (misal `./vc-bin/`), jalankan `chmod +x`, lalu arahkan lewat opsi `binDir`.
 
 ### Environment Variable Opsional (Saat Install)
 | Variable | Fungsi | Default |
 | :--- | :--- | :--- |
-| `VIDCALLS_REPO` | Override repo GitHub Releases | `mhfzzcc/wa-bridge` |
+| `VIDCALLS_REPO` | Override repo GitHub Releases | `mhfzzcc/vidcalls-bridge` |
 | `VIDCALLS_VERSION` | Pilih tag rilis tertentu (misal `v1.0.0`) | `latest` |
 | `VIDCALLS_SKIP_DOWNLOAD` | Set `1` untuk melewati auto-download | - |
 | `VIDCALLS_FORCE_DOWNLOAD` | Set `1` untuk paksa unduh ulang | - |
@@ -215,7 +215,7 @@ Saat engine dijalankan pertama kali tanpa `session.db` di `sessionDir`:
 
 ## Untuk Maintainer (Update Binary Rilis)
 1. Build 3 arsitektur: `wa-vc-android-arm64`, `wa-vc-linux-amd64`, `wa-vc-linux-arm64`.
-2. Buat Release baru di `https://github.com/mhfzzcc/wa-bridge/releases` dengan tag `vX.Y.Z`, lalu lampirkan ketiga file tersebut.
+2. Buat Release baru di `https://github.com/mhfzzcc/vidcalls-bridge/releases` dengan tag `vX.Y.Z`, lalu lampirkan ketiga file tersebut.
 3. Pastikan repositori bersifat **Public** agar auto-download saat `npm install` berjalan tanpa token.
 
 ## Lisensi
