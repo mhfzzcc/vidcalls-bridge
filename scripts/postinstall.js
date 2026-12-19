@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const REPO = process.env.VIDCALLS_REPO || 'mhfzzcc/wa-bridge';
+const REPO = process.env.VIDCALLS_REPO || 'mhfzzcc/vidcalls-bridge';
 const VERSION = process.env.VIDCALLS_VERSION || 'latest';
 const FORCE =
   process.argv.includes('--force') || process.env.VIDCALLS_FORCE_DOWNLOAD === '1';
@@ -64,7 +64,7 @@ async function main() {
   if (!res.ok) {
     const hint =
       res.status === 404
-        ? 'Pastikan Release sudah di-publish, nama aset sesuai, dan repo bersifat Public.'
+        ? 'Pastikan Release sudah di-publish (bukan Draft/Pre-release), nama aset sesuai, dan repo Public.'
         : 'Periksa koneksi internet server lalu coba ulang.';
     throw new Error(`HTTP ${res.status} ${res.statusText}. ${hint}`);
   }

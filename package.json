@@ -4,18 +4,23 @@
   "description": "Bridge JavaScript/TypeScript untuk Video Call & Telepon WhatsApp streaming YouTube/file lokal (Go + meowcaller)",
   "main": "src/index.js",
   "types": "src/index.d.ts",
+  "bin": {
+    "vidcalls-pair": "pair.js"
+  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mhfzzcc/wa-bridge.git"
+    "url": "git+https://github.com/mhfzzcc/vidcalls-bridge.git"
   },
   "files": [
     "src",
     "scripts",
+    "pair.js",
     "README.md"
   ],
   "scripts": {
     "postinstall": "node scripts/postinstall.js",
-    "download-bin": "node scripts/postinstall.js --force"
+    "download-bin": "node scripts/postinstall.js --force",
+    "pair": "node pair.js"
   },
   "engines": {
     "node": ">=18.0.0"

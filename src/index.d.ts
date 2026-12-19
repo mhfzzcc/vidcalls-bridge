@@ -10,6 +10,7 @@ export interface VidCallsBridgeOptions {
   prefixes?: string[];
   inheritStdio?: boolean;
   checkDeps?: boolean;
+  allowUnpairedStart?: boolean;
   timeoutMs?: number;
   longTimeoutMs?: number;
 }
@@ -57,6 +58,7 @@ export interface BridgeStatus {
 export interface EnsureReadyOptions {
   allowActiveCall?: boolean;
   requireYtDlp?: boolean;
+  requireFfmpeg?: boolean;
   prefix?: PrefixInput;
 }
 
@@ -173,6 +175,7 @@ export class VidCallsBridge {
   primaryPrefix: string;
   inheritStdio: boolean;
   checkDeps: boolean;
+  allowUnpairedStart: boolean;
   timeoutMs: number;
   longTimeoutMs: number;
 

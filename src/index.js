@@ -171,8 +171,8 @@ const ERROR_TEMPLATES = {
   NOT_PAIRED: () =>
     `╭───〔 *VIDCALLS-BRIDGE* 〕\n` +
     `│ *STATUS:* NOT FOUND\n` +
-    `│ *INFO:* WhatsApp belum ditautkan\n` +
-    `│ *SOLUSI:* Pairing engine sekali lewat terminal (pair.js)\n` +
+    `│ *INFO:* WhatsApp belum ditautkan (fitur terkunci)\n` +
+    `│ *SOLUSI:* Jalankan npx vidcalls-pair (atau node node_modules/vidcalls-bridge/pair.js)\n` +
     `╰────────────────────────`,
 
   RECONNECTING: () =>
@@ -201,7 +201,7 @@ const ERROR_TEMPLATES = {
     `│ *STATUS:* BINARY MISSING\n` +
     `│ *INFO:* File ${detail?.binary || 'engine Go'} tidak ditemukan\n` +
     `│ *SOLUSI:* Jalankan node node_modules/vidcalls-bridge/scripts/postinstall.js --force\n` +
-    `│         atau unduh dari github.com/mhfzzcc/wa-bridge/releases\n` +
+    `│         atau unduh dari github.com/mhfzzcc/vidcalls-bridge/releases\n` +
     `╰────────────────────────`,
 
   UNSUPPORTED_PLATFORM: (detail) =>
@@ -290,6 +290,7 @@ class VidCallsBridge {
    * @param {string[]} [options.prefixes]                Alias untuk options.prefix
    * @param {boolean} [options.inheritStdio=true]        Tampilkan log & input Pairing Code di console
    * @param {boolean} [options.checkDeps=true]           Cek ffmpeg & yt-dlp saat start()
+   * @param {boolean} [options.allowUnpairedStart=false] Tetap jalankan binary Go walau session.db belum ada
    * @param {number} [options.timeoutMs=6000]            Timeout request status
    * @param {number} [options.longTimeoutMs=20000]       Timeout request search/call
    */
@@ -301,6 +302,7 @@ class VidCallsBridge {
     this.primaryPrefix = getPrimaryPrefix(this.prefixes);
     this.inheritStdio = options.inheritStdio !== false;
     this.checkDeps = options.checkDeps !== false;
+    this.allowUnpairedStart = options.allowUnpairedStart === true;
     this.timeoutMs = options.timeoutMs || DEFAULT_TIMEOUT_MS;
     this.longTimeoutMs = options.longTimeoutMs || DEFAULT_LONG_TIMEOUT_MS;
 
@@ -358,7 +360,7 @@ class VidCallsBridge {
         message:
           `Binary tidak ditemukan: ${fullPath}\n` +
           `Jalankan: node "${postinstallPath}" --force\n` +
-          'Atau unduh manual dari https://github.com/mhfzzcc/wa-bridge/releases',
+          'Atau unduh manual dari https://github.com/mhfzzcc/vidcalls-bridge/releases',
       };
     }
 
@@ -387,7 +389,12 @@ class VidCallsBridge {
   }
 
   _hasSessionFile() {
-    return fs.existsSync(path.join(this.sessionDir, 'session.db'));
+    try {
+      const stat = fs.statSync(path.join(this.sessionDir, 'session.db'));
+      return stat.isFile() && stat.size > 0;
+    } catch {
+      return false;
+    }
   }
 
   _validateLocalMediaPath(rawPath) {
@@ -467,58 +474,68 @@ class VidCallsBridge {
     if (this._proc) return;
 
     this._startingPromise = (async () => {
-      fs.mkdirSync(this.sessionDir, { recursive: true });
-      const bin = this._resolveBinary();
-      if (!bin.ok) {
-        throw new Error(`[vidcalls-bridge] ${bin.message}`);
-      }
-
-      if (this.checkDeps) {
-        const deps = this._detectDeps();
-        const missing = [];
-        if (!deps.ffmpeg) missing.push('ffmpeg');
-        if (!deps.yt_dlp) missing.push('yt-dlp');
-        if (missing.length > 0) {
-          console.warn(
-            `[vidcalls-bridge] Peringatan: tool belum terpasang (${missing.join(', ')}). ` +
-              `Install dulu di sistem atau taruh binary-nya di ${this.binDir}`
-          );
-        }
-      }
-
-      this._port = await getFreePort(this._host);
-      this._baseUrl = `http://${this._host}:${this._port}`;
-
-      const proc = spawn(bin.path, [], {
-        cwd: this.sessionDir,
-        stdio: this.inheritStdio ? 'inherit' : 'ignore',
-        env: {
-          ...process.env,
-          PATH: this._envPath(),
-          API_ADDR: `${this._host}:${this._port}`,
-          API_KEY: this._token,
-        },
-      });
-      this._proc = proc;
-
-      proc.on('exit', (code, signal) => {
-        console.log(
-          `[vidcalls-bridge] berhenti (code=${code}, signal=${signal || '-'})`
-        );
-        process.removeListener('exit', this._cleanup);
-        if (this._proc === proc) {
-          this._proc = null;
-          this._baseUrl = null;
-        }
-      });
-
-      process.once('exit', this._cleanup);
-
       try {
-        await this._waitUntilReady(proc);
-      } catch (err) {
-        this.stop();
-        throw err;
+        fs.mkdirSync(this.sessionDir, { recursive: true });
+        const bin = this._resolveBinary();
+        if (!bin.ok) {
+          throw new Error(`[vidcalls-bridge] ${bin.message}`);
+        }
+
+        if (!this.allowUnpairedStart && !this._hasSessionFile()) {
+          console.warn(
+            `[vidcalls-bridge] WhatsApp belum ditautkan (session.db tidak ditemukan di ${this.sessionDir}). ` +
+              'Semua fitur terkunci sampai pairing selesai. Jalankan: npx vidcalls-pair'
+          );
+          return;
+        }
+
+        if (this.checkDeps) {
+          const deps = this._detectDeps();
+          const missing = [];
+          if (!deps.ffmpeg) missing.push('ffmpeg');
+          if (!deps.yt_dlp) missing.push('yt-dlp');
+          if (missing.length > 0) {
+            console.warn(
+              `[vidcalls-bridge] Peringatan: tool belum terpasang (${missing.join(', ')}). ` +
+                `Install dulu di sistem atau taruh binary-nya di ${this.binDir}`
+            );
+          }
+        }
+
+        this._port = await getFreePort(this._host);
+        this._baseUrl = `http://${this._host}:${this._port}`;
+
+        const proc = spawn(bin.path, [], {
+          cwd: this.sessionDir,
+          stdio: this.inheritStdio ? 'inherit' : 'ignore',
+          env: {
+            ...process.env,
+            PATH: this._envPath(),
+            API_ADDR: `${this._host}:${this._port}`,
+            API_KEY: this._token,
+          },
+        });
+        this._proc = proc;
+
+        proc.on('exit', (code, signal) => {
+          console.log(
+            `[vidcalls-bridge] berhenti (code=${code}, signal=${signal || '-'})`
+          );
+          process.removeListener('exit', this._cleanup);
+          if (this._proc === proc) {
+            this._proc = null;
+            this._baseUrl = null;
+          }
+        });
+
+        process.once('exit', this._cleanup);
+
+        try {
+          await this._waitUntilReady(proc);
+        } catch (err) {
+          this.stop();
+          throw err;
+        }
       } finally {
         this._startingPromise = null;
       }
@@ -711,7 +728,12 @@ class VidCallsBridge {
     return this.checkStatus();
   }
 
-  async ensureReady({ allowActiveCall = false, requireYtDlp = true, prefix } = {}) {
+  async ensureReady({
+    allowActiveCall = false,
+    requireYtDlp = true,
+    requireFfmpeg = true,
+    prefix,
+  } = {}) {
     const st = await this.checkStatus();
     const activePrefix = this._resolvePrefix(prefix);
 
@@ -733,7 +755,7 @@ class VidCallsBridge {
       return { ready: false, status: st, text: formatVcNotice('RECONNECTING', st, activePrefix) };
     }
     if (st.deps) {
-      const missingFfmpeg = !st.deps.ffmpeg;
+      const missingFfmpeg = requireFfmpeg && !st.deps.ffmpeg;
       const missingYtDlp = requireYtDlp && !st.deps.yt_dlp;
       if (missingFfmpeg || missingYtDlp) {
         return {
@@ -743,7 +765,7 @@ class VidCallsBridge {
             'MISSING_DEPS',
             {
               deps: {
-                ffmpeg: st.deps.ffmpeg,
+                ffmpeg: requireFfmpeg ? st.deps.ffmpeg : true,
                 yt_dlp: requireYtDlp ? st.deps.yt_dlp : true,
               },
             },
@@ -765,6 +787,9 @@ class VidCallsBridge {
     const prefixListText = this.prefixes
       .map((item) => (item === '' ? '(tanpa prefix)' : item))
       .join('  ');
+
+    const unlocked = Boolean(st.ok && st.paired && st.connected);
+    const lock = unlocked ? '🔓' : '🔒';
 
     const activeCallType =
       st.call?.call_type === 'audio' || st.call?.type === 'audio'
@@ -790,7 +815,7 @@ class VidCallsBridge {
 
     const footerHint =
       st.code === 'NOT_PAIRED'
-        ? `\n_WhatsApp belum ditautkan. Pairing sekali lewat terminal (pair.js) dulu._`
+        ? `\n_WhatsApp belum ditautkan (fitur terkunci). Jalankan \`npx vidcalls-pair\` di terminal dulu._`
         : '';
 
     return (
@@ -801,12 +826,12 @@ class VidCallsBridge {
       `│ *Prefix  :* ${prefixListText}\n` +
       `├────────────────────────\n` +
       `│ • *${p}vcstatus* — Cek status & media\n` +
-      `│ • *${p}cari <judul>* — Cari YouTube\n` +
-      `│ • *${p}vcall <nomor> <judul/url/path>*\n` +
+      `│ • ${lock} *${p}cari <judul>* — Cari YouTube\n` +
+      `│ • ${lock} *${p}vcall <nomor> <judul/url/path>*\n` +
       `│   └ Video call (YouTube / file lokal)\n` +
-      `│ • *${p}tlpon <nomor> <judul/url/path>*\n` +
+      `│ • ${lock} *${p}tlpon <nomor> <judul/url/path>*\n` +
       `│   └ Telepon biasa (YouTube / file lokal)\n` +
-      `│ • *${p}hangup* — Akhiri panggilan\n` +
+      `│ • ${lock} *${p}hangup* — Akhiri panggilan\n` +
       `╰────────────────────────` +
       footerHint
     );
@@ -821,9 +846,14 @@ class VidCallsBridge {
       );
     }
 
-    const deps = this._detectDeps();
-    if (!deps.yt_dlp) {
-      return this._withNotice({ ok: false, code: 'MISSING_DEPS', deps }, prefix);
+    const guard = await this.ensureReady({
+      allowActiveCall: true,
+      requireYtDlp: true,
+      requireFfmpeg: false,
+      prefix,
+    });
+    if (!guard.ready) {
+      return { ok: false, code: guard.status.code, formatted: guard.text, status: guard.status };
     }
 
     const res = await this._req(
@@ -916,6 +946,7 @@ class VidCallsBridge {
 
     const guard = await this.ensureReady({
       requireYtDlp: sourceType === 'youtube',
+      requireFfmpeg: true,
       prefix,
     });
     if (!guard.ready) {
@@ -974,6 +1005,7 @@ class VidCallsBridge {
     const guard = await this.ensureReady({
       allowActiveCall: true,
       requireYtDlp: false,
+      requireFfmpeg: false,
       prefix,
     });
     if (!guard.ready) {
