@@ -33,10 +33,12 @@ export interface VidCallsBridgeOptions {
   pairLog?: boolean;
   checkDeps?: boolean;
   allowUnpairedStart?: boolean;
+  strictStart?: boolean;
   timeoutMs?: number;
   longTimeoutMs?: number;
   startTimeoutMs?: number;
   pairTimeoutMs?: number;
+  pairFallbackMs?: number;
   pairWaitTimeoutMs?: number;
   onPaired?: (info: PairedEvent) => void;
   onPairFailed?: (info: PairFailedEvent) => void;
@@ -49,6 +51,7 @@ export interface PairOptions {
   reset?: boolean;
   prefix?: PrefixInput;
   pairTimeoutMs?: number;
+  pairFallbackMs?: number;
   pairWaitTimeoutMs?: number;
   onPaired?: (info: PairedEvent) => void;
   onPairFailed?: (info: PairFailedEvent) => void;
@@ -93,6 +96,7 @@ export interface BridgeStatus {
   call?: ActiveCallInfo;
   pairing?: PairingState;
   deps?: DepsStatus;
+  start_error?: string;
   message: string;
 }
 
@@ -261,10 +265,12 @@ export class VidCallsBridge {
   pairLog: boolean;
   checkDeps: boolean;
   allowUnpairedStart: boolean;
+  strictStart: boolean;
   timeoutMs: number;
   longTimeoutMs: number;
   startTimeoutMs: number;
   pairTimeoutMs: number;
+  pairFallbackMs: number;
   pairWaitTimeoutMs: number;
   onPaired: ((info: PairedEvent) => void) | null;
   onPairFailed: ((info: PairFailedEvent) => void) | null;
