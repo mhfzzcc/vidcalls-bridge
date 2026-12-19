@@ -45,7 +45,7 @@ Jika memakai `--ignore-scripts` atau package manager yang mematikan script `post
 node node_modules/vidcalls-bridge/scripts/postinstall.js --force
 ```
 
-Atau unduh binary sesuai perangkat dari [halaman Releases](https://github.com/mhfzzcc/vidcalls-bridge/releases), simpan di folder sendiri (misal `./vc-bin/`), jalankan `chmod +x`, lalu arahkan lewat opsi `binDir`.
+Atau unduh binary sesuai perangkat dari [halaman Releases]([[https://github.com/mhfzzcc/vidcalls-bridge/releases](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0)](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0)), simpan di folder sendiri (misal `./vc-bin/`), jalankan `chmod +x`, lalu arahkan lewat opsi `binDir`.
 
 ### Environment Variable Opsional (Saat Install)
 | Variable | Fungsi | Default |
@@ -215,7 +215,7 @@ Saat engine dijalankan pertama kali tanpa `session.db` di `sessionDir`:
 
 ## Untuk Maintainer (Update Binary Rilis)
 1. Build 3 arsitektur: `wa-vc-android-arm64`, `wa-vc-linux-amd64`, `wa-vc-linux-arm64`.
-2. Buat Release baru di `https://github.com/mhfzzcc/vidcalls-bridge/releases` dengan tag `vX.Y.Z`, lalu lampirkan ketiga file tersebut.
+2. Buat Release baru di `[https://github.com/mhfzzcc/vidcalls-bridge/releases](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0)` dengan tag `v1.0.o`, lalu lampirkan ketiga file tersebut.
 3. Pastikan repositori bersifat **Public** agar auto-download saat `npm install` berjalan tanpa token.
 
 ## Lisensi
