@@ -1,246 +1,207 @@
 <div align="center">
 
-# vidcalls-bridge
+<!-- Header animasi gelombang smooth (solid dark slate -> emerald) -->
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0f172a,100:10b981&height=190&section=header&text=vidcalls-bridge&fontSize=44&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=WhatsApp%20Video%20Call%20%26%20Voice%20Call%20Bridge&descAlignY=58&descSize=16" width="100%" alt="vidcalls-bridge banner" />
 
-**Bridge JavaScript & TypeScript untuk Video Call & Telepon WhatsApp**  
-Streaming **YouTube**, **URL langsung**, atau **file lokal** lewat engine Go (`meowcaller` + `hypermeow`) — tanpa `@roamhq/wrtc`, tanpa perlu install Go, dan tidak bentrok dengan bot **Baileys**.
+<!-- Animasi typing smooth -->
+<a href="https://github.com/mhfzzcc/vidcalls-bridge">
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=15&duration=3200&pause=1200&color=10B981&center=true&vCenter=true&width=560&lines=Stream+YouTube%2C+URL%2C+dan+file+lokal+ke+WhatsApp+Call;Tanpa+%40roamhq%2Fwrtc+%E2%80%A2+Tanpa+perlu+install+Go;Pairing+via+chat+bot+%E2%80%A2+Aman+bareng+Baileys" alt="Typing animation" />
+</a>
 
-[![Release](https://img.shields.io/badge/Release-v1.0.0-25D366?style=flat-square&logo=github)](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18-339933?style=flat-square&logo=node.js&logoColor=white)](#syarat-sistem)
-[![Platform](https://img.shields.io/badge/Platform-Termux%20%7C%20Linux-2496ED?style=flat-square&logo=linux&logoColor=white)](#platform-didukung)
-[![TypeScript](https://img.shields.io/badge/TypeScript-Types%20Included-3178C6?style=flat-square&logo=typescript&logoColor=white)](#contoh-typescript)
-[![License](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](#lisensi)
+<br/>
 
-[Fitur](#fitur-utama) · [Instalasi](#instalasi) · [Panduan Pemula](#panduan-pemula) · [Daftar Perintah](#daftar-perintah) · [Contoh Kode](#contoh-kode) · [Troubleshooting](#pemecahan-masalah)
+<!-- Badge solid satu palet warna (tidak tabrakan) -->
+[![Release](https://img.shields.io/badge/release-v1.0.0-10B981?style=flat-square&logo=github&logoColor=white)](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D18-0F172A?style=flat-square&logo=nodedotjs&logoColor=10B981)](#dependency)
+[![TypeScript](https://img.shields.io/badge/types-included-0F172A?style=flat-square&logo=typescript&logoColor=3B82F6)](#typescript)
+[![Platform](https://img.shields.io/badge/platform-Termux%20%7C%20Linux-1E293B?style=flat-square&logo=linux&logoColor=white)](#platform--binary)
+[![License](https://img.shields.io/badge/license-MIT-1E293B?style=flat-square)](LICENSE)
+
+<br/>
+
+[Arsitektur](#arsitektur-singkat) · [Instalasi](#instalasi) · [Cara Pairing](#cara-pairing) · [Perintah](#daftar-perintah) · [Contoh Kode](#contoh-kode) · [Troubleshooting](#troubleshooting)
 
 </div>
 
 ---
 
-<a id="fitur-utama"></a>
-## Fitur Utama
+Bridge Node.js/TypeScript buat menjalankan **Video Call & Telepon WhatsApp** (stream dari YouTube, URL langsung, atau file lokal) lewat binary Go (`meowcaller` + `hypermeow`) tanpa `@roamhq/wrtc` dan tanpa perlu install Go.
 
-* **Video Call & Telepon WA** — kirim panggilan video (`.vcall`) maupun suara biasa (`.tlpon`) dari judul/link YouTube, URL langsung, atau file lokal.
-* **Pairing Langsung via Chat** — tautkan akun lewat command `.vcpair 628xxx` tanpa membuka console terpisah dan tanpa berebut input dengan Baileys.
-* **Sistem Gerbang Kunci (`🔒` → `🔓`)** — semua fitur aksi (`cari`, `vcall`, `tlpon`, `hangup`) otomatis terkunci sampai WhatsApp tertaut, lalu terbuka otomatis tanpa restart bot.
-* **Jalan Bersamaan dengan Baileys** — engine Go berjalan di background lewat pipe (`inheritStdio: false`) dengan folder sesi sendiri, port lokal otomatis, dan token keamanan internal.
-* **Multi-Prefix & Type-Safe** — mendukung banyak prefix sekaligus (`#`, `.`, `!`, atau tanpa prefix) serta dilengkapi deklarasi TypeScript (`.d.ts`).
+Port lokal, API token, dan proses pairing diurus otomatis lewat pipe `stdin`/`stdout` (`inheritStdio: false`), jadi aman dijalankan bareng bot **Baileys** tanpa rebutan input di console.
 
-### Cara Kerja Singkat
+---
+
+## Arsitektur Singkat
 
 ```text
-┌──────────────────────┐        ┌──────────────────────────┐
-│   Bot WhatsApp JS    │        │    vidcalls-bridge       │
-│  (Baileys / Console) │◄──────►│  (Port & Token Otomatis) │
-│   Auth: ./session    │  API   └────────────┬─────────────┘
-└──────────────────────┘  Lokal              │ Pipe (Anti Bentrok)
-                                             ▼
-                                ┌──────────────────────────┐
-                                │   Engine Go (wa-vc-*)    │
-                                │ Session: ./vidcalls-     │
-                                │          session/        │
-                                │   + ffmpeg  + yt-dlp     │
-                                └──────────────────────────┘
+Bot WhatsApp (Baileys)          vidcalls-bridge              Engine Go (wa-vc-*)
+auth: ./session/       <----->  port & token otomatis  --->  session: ./vidcalls-session/
+console tetap bersih            pipe stdin/stdout            ffmpeg + yt-dlp
 ```
 
-> [!NOTE]
-> Bot Baileys dan `vidcalls-bridge` **saling terpisah**. Keduanya bisa login ke nomor WhatsApp yang sama (sebagai 2 perangkat tertaut berbeda) maupun ke nomor yang berbeda.
+Folder sesi `vidcalls-bridge` (`vidcalls-session/`) **harus dipisah** dari folder auth Baileys (`session/`). Keduanya jalan sebagai 2 perangkat tertaut terpisah — bisa di nomor WA yang sama atau berbeda.
 
 ---
 
-<a id="platform-didukung"></a>
-## Platform Didukung
+## Platform & Binary
 
-Semua binary engine siap pakai tersedia di halaman Release:  
-**[github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0)**
+Binary prebuilt ada di [Release v1.0.0](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0):
 
-| Platform | Arsitektur | Nama File Binary |
+| Platform | Arsitektur | Asset Binary |
 | :--- | :--- | :--- |
-| **Termux (Android)** | `arm64` | `wa-vc-android-arm64` |
-| **Linux / VPS / Pterodactyl** | `x86_64` (`amd64`) | `wa-vc-linux-amd64` |
-| **Linux / VPS / PRoot Ubuntu** | `arm64` | `wa-vc-linux-arm64` |
+| Termux (Android) | `arm64` | `wa-vc-android-arm64` |
+| Linux / VPS / Pterodactyl | `x86_64` | `wa-vc-linux-amd64` |
+| Linux / VPS / PRoot Ubuntu | `arm64` | `wa-vc-linux-arm64` |
 
 ---
 
-<a id="syarat-sistem"></a>
-## Syarat Sistem
+## Dependency
 
-Pastikan 3 komponen ini sudah terpasang di perangkat atau server kamu:
+Wajib terpasang di sistem atau di dalam folder `binDir`:
+- **Node.js** `>= 18`
+- **ffmpeg** (dengan encoder `libx264` untuk video call)
+- **yt-dlp** (untuk pencarian & streaming YouTube)
 
-* **Node.js** versi `18` atau lebih baru
-* **ffmpeg** (dengan encoder `libx264` untuk video call)
-* **yt-dlp** (untuk mencari & memutar media dari YouTube)
-
-### Install Dependency — Termux (Android)
+**Termux:**
 ```bash
 pkg update && pkg install -y nodejs ffmpeg python
 pip install -U yt-dlp
 ```
 
-### Install Dependency — Ubuntu / Debian VPS
+**Ubuntu / Debian:**
 ```bash
 sudo apt update && sudo apt install -y nodejs ffmpeg python3-pip
 sudo pip3 install -U yt-dlp
 ```
 
-> [!TIP]
-> **Pengguna Panel Pterodactyl (tanpa akses root):**  
-> Taruh file binary statis `ffmpeg` dan `yt-dlp` ke dalam folder `node_modules/vidcalls-bridge/bin/` atau ke folder custom yang kamu tentukan lewat opsi `binDir`.
+Untuk panel **Pterodactyl** tanpa akses root, taruh binary statis `ffmpeg` dan `yt-dlp` ke `node_modules/vidcalls-bridge/bin/` atau folder custom yang diarahkan lewat opsi `binDir`.
 
 ---
 
-<a id="instalasi"></a>
 ## Instalasi
-
-Jalankan perintah ini di dalam folder project bot kamu:
 
 ```bash
 npm install github:mhfzzcc/vidcalls-bridge
 ```
 
-Saat instalasi selesai, script `postinstall.js` akan otomatis mengunduh binary yang sesuai perangkat kamu dari [Release v1.0.0](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0) ke folder `node_modules/vidcalls-bridge/bin/`.
+`scripts/postinstall.js` otomatis mengunduh binary sesuai perangkat ke `node_modules/vidcalls-bridge/bin/`.
 
 <details>
-<summary><b>Binary tidak terunduh otomatis? / Cara install manual & Env Variable</b></summary>
+<summary><b>Download manual & env variable opsional</b></summary>
 
-<br>
+<br/>
 
-Jika kamu memakai `--ignore-scripts` atau package manager yang mematikan `postinstall`, jalankan manual:
-
+Kalau memakai `--ignore-scripts` atau binary tidak terunduh:
 ```bash
 node node_modules/vidcalls-bridge/scripts/postinstall.js --force
 ```
 
-Atau unduh manual binary sesuai platform dari [Release v1.0.0](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0), taruh di folder sendiri (contoh `./vc-bin/`), beri izin eksekusi (`chmod +x ./vc-bin/wa-vc-*`), lalu arahkan lewat opsi `binDir`.
-
-**Environment Variable Opsional (saat `npm install`):**
+Atau unduh manual dari [Release v1.0.0](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0), taruh di folder pilihan (misal `./vc-bin/`), jalankan `chmod +x ./vc-bin/wa-vc-*`, lalu set opsi `binDir: './vc-bin'`.
 
 | Variable | Fungsi | Default |
 | :--- | :--- | :--- |
-| `VIDCALLS_REPO` | Override repositori GitHub Releases | `mhfzzcc/vidcalls-bridge` |
-| `VIDCALLS_VERSION` | Pilih tag rilis tertentu (misal `v1.0.0`) | `latest` |
-| `VIDCALLS_SKIP_DOWNLOAD` | Set `1` untuk melewati download otomatis | `-` |
-| `VIDCALLS_FORCE_DOWNLOAD` | Set `1` untuk memaksa download ulang | `-` |
+| `VIDCALLS_REPO` | Override repo GitHub Releases | `mhfzzcc/vidcalls-bridge` |
+| `VIDCALLS_VERSION` | Tag rilis tertentu (misal `v1.0.0`) | `latest` |
+| `VIDCALLS_SKIP_DOWNLOAD` | Set `1` untuk skip auto-download | - |
+| `VIDCALLS_FORCE_DOWNLOAD` | Set `1` untuk paksa download ulang | - |
 
 </details>
 
 ---
 
-<a id="panduan-pemula"></a>
-## Panduan Pemula (Step-by-Step)
+## Cara Pairing
 
-Ikuti 5 langkah berurutan ini supaya langsung jalan tanpa bingung:
+Selama belum di-pairing, bot Baileys tetap jalan normal dan cuma fitur aksi (`cari`, `vcall`, `tlpon`, `hangup`) yang dikunci (`🔒`).
 
-### Langkah 1 — Pisahkan Folder Sesi
-Jangan pernah menyamakan folder sesi `vidcalls-bridge` dengan folder auth Baileys.
+> **Catatan soal "khusus owner":** pembatasan owner dilakukan di kode bot kamu (bukan di dalam library). Masukkan nomor WA kamu sendiri ke array `OWNER_LIST` supaya user lain di grup tidak bisa memakai `vcpair`, `vccek`, `vccancel`, atau `vcunpair`.
 
+### 1. Mode Otomatis (default)
 ```text
-bot-kamu/
-├── session/             ← milik Baileys (jangan disentuh)
-├── vidcalls-session/    ← milik vidcalls-bridge (otomatis dibuat)
-├── media/               ← opsional: tempat file video/audio lokal
-└── index.js
+.vcpair 6281234567890
+```
+1. Bot membalas kode pairing 8 digit (contoh: `K9X2-M4P7`).
+2. Di HP: **WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon**, lalu masukkan kode.
+3. Engine dicek otomatis di background. Begitu terhubung, status berubah ke `🔓` tanpa restart bot.
+
+### 2. Mode Manual
+```text
+.vcpair 6281234567890 manual
+```
+Polling background dimatikan. Setelah kode selesai dimasukkan di HP, jalankan:
+```text
+.vccek
+```
+Mode otomatis juga tetap bisa dicek pakai `.vccek` kapan saja.
+
+### 3. Force Reload (kalau di HP sudah tertaut tapi status masih pending)
+```text
+.vccek force
+```
+Ini mematikan proses pairing tanpa menghapus `session.db`, menyalakan ulang engine, lalu cek status lagi.
+
+### 4. Ganti Nomor / Cancel / Unpair
+```text
+.vcpair 6289876543210 reset   # hapus sesi lama & pairing nomor baru
+.vccancel                     # batalkan proses pairing yang sedang menunggu
+.vcunpair                     # hapus session.db & kunci ulang semua fitur
 ```
 
-> [!IMPORTANT]
-> Menggabungkan dua sesi ke folder yang sama bisa membuat sesi rusak atau bentrok. Biarkan `sessionDir` memakai folder terpisah seperti `./vidcalls-session`.
-
-### Langkah 2 — Masukkan Nomor Owner di Kode Bot
-Perintah `.vcpair`, `.vccancel`, dan `.vcunpair` **wajib dibatasi hanya untuk owner** agar orang lain di grup tidak bisa mengganti atau menghapus akun WA bot kamu.
-
-"Khusus owner" **bukan** setting di dalam library `vidcalls-bridge`, melainkan daftar nomor milikmu sendiri di file bot:
-
-```js
-// Tulis nomor WA kamu tanpa +, spasi, atau tanda strip
-const OWNER_LIST = ['6281234567890'];
+### Alternatif via Terminal (opsional)
+```bash
+npx vidcalls-pair --session ./vidcalls-session
+npx vidcalls-pair --session ./vidcalls-session --reset
 ```
-
-> [!WARNING]
-> Kalau kamu menyalin kode tanpa mengganti nomor di `OWNER_LIST` (atau lupa mengirim nilai `isOwner`), bot akan selalu membalas **`Khusus owner bot.`** — termasuk saat kamu mengetiknya sendiri.
-
-### Langkah 3 — Pasang Kode Integrasi di Bot
-Salin kode di bagian [Contoh Kode (JavaScript / Baileys)](#contoh-kode) ke dalam bot kamu.  
-Jangan lupa panggil `vc.start()` saat bot menyala dan daftarkan `vc.stop()` saat bot dimatikan (`SIGINT` / `SIGTERM`).
-
-### Langkah 4 — Pairing Langsung dari Chat WhatsApp
-Setelah bot menyala (meski belum di-pairing, bot **tetap jalan normal** dan hanya mengunci fitur VC):
-
-1. Kirim chat ke bot dari nomor owner:
-   ```text
-   .vcpair 6281234567890
-   ```
-   *(Format `081234567890` juga otomatis diubah ke `6281234567890`.)*
-2. Tunggu sebentar hingga bot membalas **Pairing Code 8 digit** (contoh: `K9X2-M4P7`).
-3. Di HP nomor yang mau ditautkan, buka:  
-   **WhatsApp → Perangkat Tertaut → Tautkan Perangkat → Tautkan dengan nomor telepon**.
-4. Masukkan kode 8 digit tersebut.
-5. Begitu terhubung, bot mengirim notifikasi sukses dan semua fitur langsung berubah dari **`🔒`** ke **`🔓`** **tanpa perlu restart bot**.
-
-> [!TIP]
-> Mau ganti nomor WA yang tertaut? Kirim **`.vcpair 6289876543210 reset`**.  
-> Mau membatalkan kode yang sedang menunggu? Kirim **`.vccancel`**.  
-> Mau logout & mengunci ulang semua fitur? Kirim **`.vcunpair`**.
-
-### Langkah 5 — Tes Status & Perintah Pertama
-1. Kirim **`.vcstatus`** — pastikan status menunjukkan `TERHUBUNG • SIAP` serta `ffmpeg: OK | yt-dlp: OK`.
-2. Kirim **`.cari tulus hati hati di jalan`** — untuk mengetes pencarian YouTube.
-3. Kirim **`.vcall 6281234567890 tulus hati hati di jalan`** — untuk memulai video call, dan **`.hangup`** untuk mengakhirinya.
 
 ---
 
-<a id="daftar-perintah"></a>
 ## Daftar Perintah
 
-Semua perintah mendukung multi-prefix default (`#`, `.`, `!`).
+Default prefix: `#`, `.`, `!`.
 
-| Perintah | Contoh | Akses | Sebelum Pairing | Fungsi |
-| :--- | :--- | :--- | :---: | :--- |
-| `vcstatus` / `vcmenu` | `.vcstatus` | Semua | Terbuka | Cek status koneksi, akun WA, dependency & menu |
-| `vcpair <nomor>` | `.vcpair 6281234567890` | **Owner** | Terbuka | Meminta kode pairing lewat chat (tambah `reset` untuk ganti akun) |
-| `vccancel` | `.vccancel` | **Owner** | Terbuka | Membatalkan proses pairing yang sedang menunggu |
-| `vcunpair` | `.vcunpair` | **Owner** | Terbuka | Menghapus `session.db` & mengunci ulang fitur |
-| `cari <judul>` | `.cari and i hope` | Semua | 🔒 Terkunci | Mencari daftar video di YouTube |
-| `vcall <nomor> <sumber>` | `.vcall 62812xxx and i hope` | Semua | 🔒 Terkunci | Memulai **video call** |
-| `tlpon <nomor> <sumber>` | `.tlpon 62812xxx ./lagu.mp3` | Semua | 🔒 Terkunci | Memulai **telepon suara** |
-| `hangup` | `.hangup` | Semua | 🔒 Terkunci | Mengakhiri panggilan yang sedang aktif |
+| Perintah | Akses | Sebelum Pair | Keterangan |
+| :--- | :--- | :---: | :--- |
+| `.vcstatus` / `.vcmenu` | Semua | Aktif | Cek status koneksi, akun WA, ffmpeg/yt-dlp, dan menu |
+| `.vcpair <nomor> [manual\|auto\|reset]` | Owner | Aktif | Minta kode pairing lewat chat |
+| `.vccek [force]` / `.vcconfirm` | Owner | Aktif | Cek/konfirmasi pairing manual (`force` untuk reload sesi) |
+| `.vccancel` | Owner | Aktif | Batalkan proses pairing yang berjalan |
+| `.vcunpair` | Owner | Aktif | Hapus `session.db` & kunci ulang fitur |
+| `.cari <judul>` | Semua | Terkunci | Cari video di YouTube |
+| `.vcall <nomor> <sumber>` | Semua | Terkunci | Mulai video call |
+| `.tlpon <nomor> <sumber>` | Semua | Terkunci | Mulai telepon suara |
+| `.hangup` | Semua | Terkunci | Akhiri panggilan yang aktif |
 
-### 3 Sumber Media yang Bisa Dipakai (`vcall` & `tlpon`)
-
-| Jenis Sumber | Contoh Input | Keterangan |
-| :--- | :--- | :--- |
-| **YouTube (Judul / Link)** | `.vcall 628xxx monokrom` atau link `youtu.be/...` | Butuh `yt-dlp` & `ffmpeg` |
-| **URL Media Langsung** | `.tlpon 628xxx https://site.com/audio.mp3` | Link langsung berawalan `http://` / `https://` |
-| **File Lokal** | `.vcall 628xxx ./media/video.mp4` | Dibatasi ke `mediaDir` jika opsi tersebut diisi |
+**Sumber media (`vcall` & `tlpon`):**
+- **YouTube:** judul lagu/video atau link `youtube.com` / `youtu.be` (butuh `yt-dlp` & `ffmpeg`).
+- **URL langsung:** link media berawalan `http://` atau `https://`.
+- **File lokal:** path seperti `./media/video.mp4` (kalau `mediaDir` diisi, file di luar folder itu otomatis ditolak).
 
 ---
 
-<a id="contoh-kode"></a>
 ## Contoh Kode
 
-### JavaScript (Baileys — Siap Pakai)
+### JavaScript (Baileys)
 
 ```js
 const path = require('path');
 const VidCallsBridge = require('vidcalls-bridge');
 const { looksLikeLocalPath, isHttpUrl, isYouTubeUrl } = VidCallsBridge;
 
-// 1. Daftar nomor WA owner (tanpa +, spasi, atau strip)
+// Ganti dengan nomor WA kamu (tanpa +, spasi, atau strip)
 const OWNER_LIST = ['6281234567890'];
 
-// 2. Inisialisasi bridge (folder sesi terpisah dari auth Baileys)
 const vc = new VidCallsBridge({
   sessionDir: path.join(__dirname, 'vidcalls-session'),
   mediaDir: path.join(__dirname, 'media'), // opsional: batasi akses file lokal
   prefix: ['#', '.', '!'],
-  // pairLog: true, // aktifkan hanya saat debugging output binary Go
+  autoCheckPair: true, // ubah ke false jika ingin default cek manual (.vccek)
+  // pairLog: true,    // aktifkan kalau butuh debug output mentah binary Go
 });
 
-// 3. Jalankan non-blocking saat bot start (tidak bentrok dengan console Baileys)
+// Start non-blocking supaya tidak menghambat koneksi Baileys
 vc.start()
-  .then(() => console.log('[vidcalls-bridge] siap'))
-  .catch((err) => console.error('[vidcalls-bridge] gagal start:', err.message));
+  .then(() => console.log('[vidcalls-bridge] ready'))
+  .catch((err) => console.error('[vidcalls-bridge] start error:', err.message));
 
-// 4. Matikan engine dengan rapi saat bot dihentikan
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
     vc.stop();
@@ -248,16 +209,14 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
   });
 }
 
-// Helper: cek apakah pengirim pesan termasuk owner
 function isOwnerMsg(msg) {
   if (!msg?.key) return false;
-  if (msg.key.fromMe) return true; // pesan dari nomor bot sendiri
+  if (msg.key.fromMe) return true;
   const sender = msg.key.participant || msg.key.remoteJid || '';
   const digits = sender.split('@')[0].split(':')[0].replace(/\D/g, '');
   return OWNER_LIST.includes(digits);
 }
 
-// Helper: ambil teks pesan dari berbagai tipe pesan Baileys
 function getMessageText(msg) {
   const m = msg?.message;
   if (!m) return '';
@@ -270,44 +229,46 @@ function getMessageText(msg) {
   );
 }
 
-// 5. Panggil fungsi ini di dalam event sock.ev.on('messages.upsert', ...)
 async function handleVcCommand(sock, msg) {
   const jid = msg?.key?.remoteJid;
   if (!jid) return;
 
-  const rawText = getMessageText(msg);
-  const parsed = vc.parseCommand(rawText);
+  const parsed = vc.parseCommand(getMessageText(msg));
   if (!parsed) return;
 
   const { cmd, args, text, prefix } = parsed;
   const reply = (content) => sock.sendMessage(jid, { text: content }, { quoted: msg });
 
-  // Menu & Cek Status
   if (cmd === 'vcmenu' || cmd === 'vcstatus') {
     const menu = await vc.buildMenu(prefix);
     return reply(menu);
   }
 
-  // Pairing via Chat (khusus owner)
   if (cmd === 'vcpair') {
     if (!isOwnerMsg(msg)) return reply('Khusus owner bot.');
 
     const phone = args[0];
-    const reset = args.includes('reset') || args.includes('--reset');
+    const flags = args.slice(1).map((a) => a.toLowerCase());
+    const reset = flags.includes('reset') || flags.includes('--reset');
+    const mode = flags.includes('manual')
+      ? 'manual'
+      : flags.includes('auto')
+      ? 'auto'
+      : undefined;
+
     await reply('Meminta kode pairing...');
 
     const res = await vc.pair(phone, {
       reset,
+      mode,
       prefix,
       onPaired: ({ phone: linked }) => {
         sock.sendMessage(jid, {
-          text: `✅ *VIDCALLS-BRIDGE* terhubung ke +${linked}.\nSemua fitur sudah terbuka 🔓`,
+          text: `VIDCALLS-BRIDGE terhubung ke +${linked}. Fitur sudah terbuka.`,
         });
       },
       onPairFailed: ({ message }) => {
-        sock.sendMessage(jid, {
-          text: `⚠️ Pairing gagal: ${message}`,
-        });
+        sock.sendMessage(jid, { text: `Pairing gagal: ${message}` });
       },
     });
 
@@ -317,21 +278,30 @@ async function handleVcCommand(sock, msg) {
     return reply(res.formatted || res.message);
   }
 
-  // Batalkan Pairing (khusus owner)
+  if (cmd === 'vccek' || cmd === 'vcconfirm') {
+    if (!isOwnerMsg(msg)) return reply('Khusus owner bot.');
+
+    const force = args.some((a) => ['force', '--force', 'reload'].includes(a.toLowerCase()));
+    const res = await vc.confirmPair({
+      force,
+      prefix,
+      silentCallback: true,
+    });
+    return reply(res.formatted || res.message);
+  }
+
   if (cmd === 'vccancel') {
     if (!isOwnerMsg(msg)) return reply('Khusus owner bot.');
     const res = await vc.cancelPair();
     return reply(res.message);
   }
 
-  // Hapus Sesi & Kunci Ulang (khusus owner)
   if (cmd === 'vcunpair') {
     if (!isOwnerMsg(msg)) return reply('Khusus owner bot.');
     const res = await vc.unpair();
     return reply(res.formatted || res.message);
   }
 
-  // Cari YouTube
   if (cmd === 'cari') {
     const res = await vc.search(text, { prefix });
     if (!res.ok) return reply(res.formatted || res.message);
@@ -339,10 +309,9 @@ async function handleVcCommand(sock, msg) {
     const list = res.items
       .map((it) => `${it.index}. *${it.title}*\n   ${it.channel} • ${it.duration}\n   ${it.url}`)
       .join('\n\n');
-    return reply(list || 'Tidak ada hasil ditemukan.');
+    return reply(list || 'Tidak ada hasil.');
   }
 
-  // Video Call & Telepon Suara
   if (cmd === 'vcall' || cmd === 'tlpon') {
     const [target, ...rest] = args;
     const source = rest.join(' ').trim();
@@ -364,30 +333,21 @@ async function handleVcCommand(sock, msg) {
     if (!res.ok) return reply(res.formatted || res.message);
 
     const label = cmd === 'tlpon' ? 'Telepon' : 'Video call';
-    return reply(`${label} dimulai ke +${res.target}\n*Media:* ${res.title || res.label || source}`);
+    return reply(`${label} dimulai ke +${res.target}\nMedia: ${res.title || res.label || source}`);
   }
 
-  // Akhiri Panggilan
   if (cmd === 'hangup') {
     const res = await vc.hangup({ prefix });
     if (!res.ok) return reply(res.formatted || res.message);
     return reply(res.stopped ? 'Panggilan dihentikan.' : 'Tidak ada panggilan aktif.');
   }
 }
-
-// Contoh pemasangan di listener Baileys:
-// sock.ev.on('messages.upsert', async ({ messages }) => {
-//   const msg = messages?.[0];
-//   if (!msg?.message) return;
-//   await handleVcCommand(sock, msg);
-// });
 ```
 
-<a id="contoh-typescript"></a>
-<details>
+<details id="typescript">
 <summary><b>Contoh TypeScript</b></summary>
 
-<br>
+<br/>
 
 ```ts
 import path from 'path';
@@ -396,25 +356,27 @@ import VidCallsBridge, { formatVcNotice } from 'vidcalls-bridge';
 const vc = new VidCallsBridge({
   sessionDir: path.join(__dirname, 'vidcalls-session'),
   prefix: ['#', '.', '!'],
+  autoCheckPair: true,
 });
 
 await vc.start();
 
-// Pairing via chat/kode (owner)
 const pairRes = await vc.pair('6281234567890', {
-  onPaired: ({ phone }) => console.log(`Terhubung ke +${phone}`),
-  onPairFailed: ({ message }) => console.warn(`Gagal pairing: ${message}`),
+  mode: 'manual',
+  onPaired: ({ phone }) => console.log(`Connected: +${phone}`),
 });
 console.log(pairRes.formatted || pairRes.message);
 
-// Cari & Video Call
-const hasil = await vc.search('and i hope');
-if (!hasil.ok) {
-  console.log(hasil.formatted || formatVcNotice(hasil.code));
+const checkRes = await vc.confirmPair({ force: false });
+console.log(checkRes.ok ? checkRes.phone : checkRes.formatted);
+
+const searchRes = await vc.search('and i hope');
+if (!searchRes.ok) {
+  console.log(searchRes.formatted || formatVcNotice(searchRes.code));
 } else {
   const callRes = await vc.videoCall({
     target: '628567897721',
-    query: hasil.items[0].url,
+    query: searchRes.items[0].url,
   });
   console.log(callRes.ok ? callRes.target : callRes.formatted);
 }
@@ -422,127 +384,91 @@ if (!hasil.ok) {
 
 </details>
 
-<details>
-<summary><b>Pairing Alternatif via Terminal (Opsional)</b></summary>
-
-<br>
-
-Jika kamu tetap ingin menautkan akun lewat terminal terpisah (di luar bot):
-
-```bash
-# Pairing baru
-npx vidcalls-pair --session ./vidcalls-session
-
-# Hapus sesi lama & pairing ulang
-npx vidcalls-pair --session ./vidcalls-session --reset
-```
-
-</details>
-
 ---
 
-## Opsi Konfigurasi
+## Opsi Constructor & Referensi Method
 
-Semua opsi bersifat **opsional** — `new VidCallsBridge()` sudah berjalan dengan nilai default yang aman untuk bot Baileys.
+<details>
+<summary><b>Lihat semua opsi constructor</b></summary>
+
+<br/>
 
 | Opsi | Default | Keterangan |
 | :--- | :--- | :--- |
-| `sessionDir` | `./vidcalls-session` | Folder penyimpanan `session.db` & `cookies.txt` |
+| `sessionDir` | `./vidcalls-session` | Folder `session.db` & `cookies.txt` |
 | `binDir` | `<package>/bin` | Lokasi binary `wa-vc-*` (dan opsional `ffmpeg`/`yt-dlp`) |
-| `mediaDir` | `null` | Batasi akses file lokal hanya di dalam folder ini |
-| `prefix` / `prefixes` | `['#', '.', '!']` | Daftar prefix (tambahkan `''` untuk mengizinkan tanpa prefix) |
-| `inheritStdio` | `false` | Biarkan `false` agar tidak bentrok dengan console bot |
-| `pairLog` | `false` | Cetak output mentah binary Go ke console saat `pair()` |
-| `checkDeps` | `true` | Cek ketersediaan `ffmpeg` & `yt-dlp` saat `start()` |
-| `allowUnpairedStart` | `false` | Paksa jalankan binary Go meski `session.db` belum ada |
-| `strictStart` | `false` | Lempar error saat `start()` timeout (default: bot tetap hidup) |
+| `mediaDir` | `null` | Batasi akses path file lokal ke dalam folder ini |
+| `prefix` / `prefixes` | `['#', '.', '!']` | Multi-prefix (`''` untuk mengizinkan tanpa prefix) |
+| `inheritStdio` | `false` | Set `false` agar engine tidak mengambil console bot |
+| `pairLog` | `false` | Cetak log mentah binary Go ke console saat `pair()` |
+| `autoCheckPair` | `true` | `true` = cek pairing otomatis; `false` = manual via `confirmPair()` |
+| `checkDeps` | `true` | Cek keberadaan `ffmpeg` dan `yt-dlp` saat `start()` |
+| `allowUnpairedStart` | `false` | Tetap jalankan binary Go meski `session.db` belum ada |
+| `strictStart` | `false` | Throw error kalau `start()` timeout (default: hanya warning) |
 | `timeoutMs` | `6000` | Timeout request status & `hangup` (ms) |
 | `longTimeoutMs` | `20000` | Timeout request `search` & `call` (ms) |
-| `startTimeoutMs` | `20000` | Batas waktu menunggu engine siap saat `start()` (ms) |
-| `pairTimeoutMs` | `30000` | Batas waktu menunggu kode pairing muncul (ms) |
-| `pairFallbackMs` | `6000` | Jeda sebelum fallback kirim nomor jika prompt tak terdeteksi (ms) |
-| `pairWaitTimeoutMs` | `180000` | Batas waktu menunggu kode dimasukkan di WhatsApp (ms) |
-| `onPaired` | `null` | Callback global saat pairing selesai `({ phone, jid })` |
-| `onPairFailed` | `null` | Callback global saat pairing gagal `({ phone, reason, message })` |
+| `startTimeoutMs` | `20000` | Timeout menunggu engine siap saat `start()` (ms) |
+| `pairTimeoutMs` | `30000` | Timeout menunggu kode pairing muncul (ms) |
+| `pairFallbackMs` | `6000` | Jeda fallback kirim nomor jika prompt tak terdeteksi (ms) |
+| `pairWaitTimeoutMs` | `180000` | Timeout menunggu kode dimasukkan di WA (ms) |
+| `onPaired` | `null` | Callback global `({ phone, jid })` saat pairing sukses |
+| `onPairFailed` | `null` | Callback global `({ phone, reason, message })` saat pairing gagal/timeout |
 
----
-
-## Referensi Method & Helper
+</details>
 
 <details>
-<summary><b>Lihat daftar lengkap method instance & helper export</b></summary>
+<summary><b>Lihat semua method & helper export</b></summary>
 
-<br>
-
-### Method Instance (`VidCallsBridge`)
+<br/>
 
 | Method | Fungsi |
 | :--- | :--- |
-| `start()` | Menjalankan engine Go dengan port & token otomatis (aman dipanggil saat belum pairing) |
-| `stop()` | Menghentikan proses engine Go & proses pairing yang sedang aktif |
-| `pair(phone, opts)` / `requestPairingCode()` | Meminta kode pairing 8 digit via pipe & auto-unlock saat tertaut |
-| `cancelPair()` | Membatalkan proses pairing yang sedang berjalan |
-| `unpair()` / `resetSession()` | Menghapus `session.db` dan mengunci ulang semua fitur |
-| `getPairingState()` | Membaca state pairing (`idle`, `requesting`, `waiting`, `paired`, `failed`) |
-| `checkStatus()` / `status()` | Cek status binary, dependency, pairing, koneksi, dan panggilan aktif |
-| `ensureReady(options)` | Guard kesiapan engine (mengembalikan `{ ready, status, text }`) |
-| `buildMenu(usedPrefix)` | Membuat kartu menu siap kirim dengan indikator `🔒` / `🔓` |
-| `parseCommand(text)` | Memecah pesan sesuai multi-prefix (`prefix`, `cmd`, `args`, `text`, `raw`) |
-| `search(query, options)` | Mencari video YouTube (terkunci sampai pairing selesai) |
-| `call(options)` | Memulai panggilan (`type: 'video' \| 'audio'`) dari `path`, `video_url`/`audio_url`, atau `query` |
-| `videoCall(options)` | Shortcut `call({ ...options, type: 'video' })` |
-| `voiceCall(options)` | Shortcut `call({ ...options, type: 'audio' })` |
-| `hangup(options)` | Mengakhiri panggilan yang sedang berjalan |
+| `start()` | Jalankan engine Go dengan port & token otomatis |
+| `stop()` | Hentikan engine Go & proses pairing aktif |
+| `pair(phone, opts)` / `requestPairingCode()` | Minta kode pairing 8 digit (`reset`, `mode`, `autoCheck`, `onPaired`, `onPairFailed`) |
+| `confirmPair(opts)` / `checkPair(opts)` | Cek/konfirmasi pairing manual (`force`, `silentCallback`, `timeoutMs`) |
+| `cancelPair()` | Batalkan proses pairing yang sedang menunggu |
+| `unpair()` / `resetSession()` | Hapus `session.db` & kunci ulang semua fitur |
+| `getPairingState()` | Ambil state pairing saat ini (`idle`, `requesting`, `waiting`, `paired`, `failed`) |
+| `checkStatus(opts)` / `status(opts)` | Cek status binary, dependency, pairing, koneksi, dan panggilan aktif |
+| `ensureReady(opts)` | Guard kesiapan engine (`{ ready, status, text }`) |
+| `buildMenu(usedPrefix)` | Generate teks menu status & command siap kirim ke WA |
+| `parseCommand(text)` | Parse pesan berdasarkan multi-prefix |
+| `search(query, opts)` | Cari video YouTube |
+| `call(opts)` | Mulai panggilan (`type: 'video' \| 'audio'`) dari `path`, `video_url`/`audio_url`, atau `query` |
+| `videoCall(opts)` | Shortcut `call({ ...opts, type: 'video' })` |
+| `voiceCall(opts)` | Shortcut `call({ ...opts, type: 'audio' })` |
+| `hangup(opts)` | Akhiri panggilan aktif |
 
-### Export Helper Tambahan
-`formatVcNotice` · `normalizePrefixes` · `normalizeCallType` · `normalizePhone` · `looksLikeLocalPath` · `isHttpUrl` · `isYouTubeUrl` · `parseCommand`
+Helper export: `formatVcNotice`, `normalizePrefixes`, `normalizeCallType`, `normalizePhone`, `looksLikeLocalPath`, `isHttpUrl`, `isYouTubeUrl`, `parseCommand`.
 
 </details>
 
 ---
 
-<a id="pemecahan-masalah"></a>
-## Pemecahan Masalah (Troubleshooting)
+## Troubleshooting
 
-| Gejala / Error | Penyebab | Solusi |
-| :--- | :--- | :--- |
-| **`Khusus owner bot.`** | Nomor pengirim belum ada di `OWNER_LIST` atau ID pengirim berupa `@lid` | Pastikan nomor sudah ditulis `628xxx` di `OWNER_LIST`. Pada Baileys terbaru, cek ID asli pengirim via `console.log(msg.key.participant \|\| msg.key.remoteJid)` |
-| **Ketik `.vcpair` tidak ada respon** | Handler belum terpasang di `messages.upsert` atau prefix berbeda | Pastikan `handleVcCommand` dipanggil dan prefix yang diketik ada di opsi `prefix` |
-| **`PAIR_FAILED` / kode tidak muncul** | Proses binary Go lama nyangkut, format nomor salah, atau prompt Go berbeda | Jalankan `pkill -f wa-vc`, cek format nomor (`628xxx`), lalu aktifkan `pairLog: true` & cek isi `res.log_tail` di console |
-| **`BINARY_MISSING`** | File binary belum terunduh saat install | Jalankan `node node_modules/vidcalls-bridge/scripts/postinstall.js --force` atau unduh manual dari [Release v1.0.0](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0) |
-| **`MISSING DEPS`** | `ffmpeg` atau `yt-dlp` belum terpasang / tidak terbaca di `PATH` | Install dependency sesuai platform atau taruh binary-nya di `binDir` |
-| **`YT_BLOCKED`** | IP VPS/panel diblokir sementara oleh YouTube | Ekspor cookies YouTube (format Netscape) menjadi `cookies.txt` dan simpan di dalam `sessionDir` |
-| **Tersambung tapi gambar/suara kosong** | Server memblokir trafik media | Pastikan hosting/VPS mengizinkan koneksi **UDP outbound** |
-| **Video patah-patah / lag** | Kapasitas CPU server kurang | Disarankan minimal **2 vCPU** untuk encoding H.264 real-time |
+- **Balasan `"Khusus owner bot."`:** nomor pengirim belum masuk di `OWNER_LIST`, atau di Baileys terbaru pengirimnya berbentuk `@lid`. Cek pakai `console.log(msg.key.participant || msg.key.remoteJid)`.
+- **`.vcpair` tidak merespon:** pastikan `handleVcCommand` sudah dipanggil di `messages.upsert` dan prefix-nya sesuai opsi `prefix`.
+- **Status nyangkut di `MENUNGGU PAIRING` padahal di HP sudah tertaut:** jalankan `.vccek`, atau `.vccek force` untuk reload engine tanpa menghapus `session.db`.
+- **`PAIR_FAILED` / kode tidak keluar:** jalankan `pkill -f wa-vc` dulu, cek format nomor (`628xxx`), lalu aktifkan `pairLog: true` dan cek isi `res.log_tail`.
+- **`BINARY_MISSING`:** jalankan `node node_modules/vidcalls-bridge/scripts/postinstall.js --force`, atau unduh manual dari [Release v1.0.0](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0).
+- **`MISSING DEPS`:** install `ffmpeg` dan `yt-dlp` atau taruh binary statisnya di `binDir`.
+- **`YT_BLOCKED`:** ekspor cookies YouTube format Netscape ke `cookies.txt`, taruh di dalam `sessionDir` (sejajar `session.db`).
+- **Tersambung tapi gambar/suara kosong:** pastikan server/panel mengizinkan **UDP outbound**.
+- **Video lag:** minimal disarankan 2 vCPU untuk encoding H.264 real-time.
 
 ---
 
-## Update Package ke Versi Terbaru
-
-Jika ada pembaruan di GitHub, jalankan perintah ini di folder bot kamu lalu restart:
+## Update Package
 
 ```bash
 rm -rf node_modules/vidcalls-bridge
 npm install github:mhfzzcc/vidcalls-bridge
+pkill -f wa-vc || true
 ```
 
-<details>
-<summary><b>Catatan untuk Maintainer (Membuat Rilis Binary Baru)</b></summary>
-
-<br>
-
-1. Build 3 arsitektur binary: `wa-vc-android-arm64`, `wa-vc-linux-amd64`, dan `wa-vc-linux-arm64`.
-2. Buat Release baru di `https://github.com/mhfzzcc/vidcalls-bridge/releases` dengan tag `vX.Y.Z` (jangan centang *pre-release* agar endpoint `/releases/latest` selalu menemukannya).
-3. Lampirkan ketiga file binary tersebut dan pastikan repositori bersifat **Public** agar auto-download saat `npm install` berjalan tanpa token.
-
-</details>
-
----
-
-<a id="lisensi"></a>
+<!-- Footer gelombang smooth senada dengan header -->
 <div align="center">
-
-Dilisensikan di bawah **MIT License**  
-[Releases v1.0.0](https://github.com/mhfzzcc/vidcalls-bridge/releases/tag/v1.0.0) · [Laporkan Bug](https://github.com/mhfzzcc/vidcalls-bridge/issues)
-
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:10b981,100:0f172a&height=90&section=footer" width="100%" alt="footer" />
 </div>
