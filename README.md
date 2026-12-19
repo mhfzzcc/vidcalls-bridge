@@ -19,7 +19,7 @@ vidcalls-bridge/
 
 ## Pemasangan Client (Bot JS/TS)
 ```bash
-npm install github:USERNAME/vidcalls-bridge
+npm install github:mhfzzcc/vidcalls-bridge
 ```
 
 > Syarat: Node.js `>= 18`.
