@@ -1,0 +1,23 @@
+{
+  "name": "vidcalls-bridge",
+  "version": "1.0.0",
+  "description": "Client & server bridge WhatsApp Video Call streaming YouTube",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "whatsapp",
+    "video-call",
+    "baileys",
+    "meowcaller",
+    "youtube",
+    "bridge"
+  ],
+  "license": "MIT"
+}
