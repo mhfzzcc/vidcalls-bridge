@@ -2,6 +2,7 @@ export type CallType = 'video' | 'audio';
 export type SourceType = 'path' | 'url' | 'youtube';
 export type PrefixInput = string | string[];
 export type PairingStatusType = 'idle' | 'requesting' | 'waiting' | 'paired' | 'failed';
+export type PairingMode = 'auto' | 'manual';
 
 export interface PairedEvent {
   phone: string;
@@ -18,6 +19,7 @@ export interface PairingState {
   state: PairingStatusType;
   phone: string | null;
   code: string | null;
+  mode: PairingMode;
   pairedAt: number | null;
   expiresAt: number | null;
   message: string;
@@ -31,6 +33,7 @@ export interface VidCallsBridgeOptions {
   prefixes?: string[];
   inheritStdio?: boolean;
   pairLog?: boolean;
+  autoCheckPair?: boolean;
   checkDeps?: boolean;
   allowUnpairedStart?: boolean;
   strictStart?: boolean;
@@ -49,12 +52,25 @@ export interface PairOptions {
   number?: string;
   target?: string;
   reset?: boolean;
+  mode?: PairingMode;
+  autoCheck?: boolean;
   prefix?: PrefixInput;
   pairTimeoutMs?: number;
   pairFallbackMs?: number;
   pairWaitTimeoutMs?: number;
   onPaired?: (info: PairedEvent) => void;
   onPairFailed?: (info: PairFailedEvent) => void;
+}
+
+export interface CheckStatusOptions {
+  probePair?: boolean;
+}
+
+export interface ConfirmPairOptions {
+  force?: boolean;
+  prefix?: PrefixInput;
+  silentCallback?: boolean;
+  timeoutMs?: number;
 }
 
 export interface DepsStatus {
@@ -139,6 +155,10 @@ export interface ErrorResponse {
   code: string;
   reason?: string;
   phone?: string;
+  paired?: boolean;
+  connected?: boolean;
+  reachable?: boolean;
+  pairing?: PairingState;
   message?: string;
   formatted?: string;
   log_tail?: string[];
@@ -149,6 +169,7 @@ export interface ErrorResponse {
 export interface PairSuccessWaitingResponse {
   ok: true;
   state: 'WAITING_CONFIRM';
+  mode: PairingMode;
   phone: string;
   code: string;
   pairing_code: string;
@@ -160,6 +181,7 @@ export interface PairSuccessWaitingResponse {
 export interface PairSuccessPairedResponse {
   ok: true;
   state: 'PAIRED';
+  mode: PairingMode;
   phone: string;
   jid?: string;
   message: string;
@@ -170,6 +192,21 @@ export type PairResponse =
   | PairSuccessWaitingResponse
   | PairSuccessPairedResponse
   | ErrorResponse;
+
+export interface ConfirmPairSuccessResponse {
+  ok: true;
+  state: 'PAIRED';
+  paired: true;
+  connected: boolean;
+  source: 'pair_probe' | 'force_restart' | 'engine_status';
+  phone: string;
+  jid?: string;
+  status?: BridgeStatus;
+  message: string;
+  formatted: string;
+}
+
+export type ConfirmPairResponse = ConfirmPairSuccessResponse | ErrorResponse;
 
 export interface CancelPairResponse {
   ok: true;
@@ -263,6 +300,7 @@ export class VidCallsBridge {
   primaryPrefix: string;
   inheritStdio: boolean;
   pairLog: boolean;
+  autoCheckPair: boolean;
   checkDeps: boolean;
   allowUnpairedStart: boolean;
   strictStart: boolean;
@@ -288,11 +326,13 @@ export class VidCallsBridge {
     targetPhoneOrOpts: string | PairOptions,
     options?: PairOptions
   ): Promise<PairResponse>;
+  confirmPair(options?: ConfirmPairOptions): Promise<ConfirmPairResponse>;
+  checkPair(options?: ConfirmPairOptions): Promise<ConfirmPairResponse>;
   cancelPair(): Promise<CancelPairResponse>;
   unpair(): Promise<UnpairResponse>;
   resetSession(): Promise<UnpairResponse>;
-  checkStatus(): Promise<BridgeStatus>;
-  status(): Promise<BridgeStatus>;
+  checkStatus(options?: CheckStatusOptions): Promise<BridgeStatus>;
+  status(options?: CheckStatusOptions): Promise<BridgeStatus>;
   ensureReady(options?: EnsureReadyOptions): Promise<EnsureReadyResult>;
   buildMenu(usedPrefix?: PrefixInput): Promise<string>;
   search(query: string, options?: { prefix?: PrefixInput }): Promise<SearchResponse>;

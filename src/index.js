@@ -182,6 +182,50 @@ function normalizePhone(raw) {
   return digits;
 }
 
+function isValidJid(jid) {
+  const s = String(jid || '').trim();
+  return s !== '' && /\d{5,}/.test(s);
+}
+
+function evaluateEngineState(health, st) {
+  const h = health && typeof health === 'object' ? health : null;
+  const s = st && typeof st === 'object' && st.ok !== false ? st : null;
+
+  const hasExplicitPaired =
+    Boolean(s && typeof s.paired === 'boolean') ||
+    Boolean(h && typeof h.paired === 'boolean');
+
+  const statusJid = s && s.jid && s.paired !== false ? s.jid : '';
+  const healthJid = h && h.jid && h.paired !== false ? h.jid : '';
+  const jid = (s && s.jid) || (h && h.jid) || '';
+
+  const explicitPairedTrue =
+    Boolean(s && (s.paired === true || s.logged_in === true)) ||
+    Boolean(h && (h.paired === true || h.logged_in === true)) ||
+    isValidJid(statusJid) ||
+    isValidJid(healthJid);
+
+  let paired = false;
+  if (explicitPairedTrue) {
+    paired = true;
+  } else if (!hasExplicitPaired) {
+    paired = Boolean((s && s.connected === true) || (h && h.connected === true));
+  }
+
+  let connected = paired;
+  if (s && typeof s.connected === 'boolean') {
+    connected = s.connected && paired;
+  } else if (h && typeof h.connected === 'boolean') {
+    connected = h.connected && paired;
+  }
+
+  return {
+    paired,
+    connected,
+    jid: isValidJid(jid) ? String(jid).trim() : '',
+  };
+}
+
 function stripAnsi(str) {
   return String(str || '')
     .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
@@ -316,10 +360,14 @@ function isPhonePrompt(text) {
 
 function isPairSuccessLine(text) {
   const clean = stripAnsi(text);
-  if (/not\s+paired|belum.*(pair|taut|login)|unpaired|failed|gagal|error|reconnect/i.test(clean)) {
+  if (
+    /not\s+paired|belum\s*(?:di)?(?:pair|taut|login)|unpaired|failed|gagal|rejected|expired|timeout|reconnect/i.test(
+      clean
+    )
+  ) {
     return false;
   }
-  return /(?:successfully\s+(?:paired|connected|logged\s+in)|pair(?:ing)?\s+(?:success|complete|berhasil)|logged\s+in|berhasil\s+(?:terhubung|login|tertaut|pairing)|connected\s+to\s+whatsapp|tersambung\s+ke\s+whatsapp)/i.test(
+  return /(?:successfully\s+(?:paired|connected|logged\s+in)|paired\s+successfully|pair(?:ing)?\s*(?:success|complete|berhasil)|device\s+paired|logged\s+in|login\s+(?:berhasil|sukses)|berhasil\s+(?:terhubung|login|tertaut|ditautkan|pairing)|sudah\s+(?:terhubung|tertaut)|connected\s+(?:to\s+(?:whatsapp|wa)|as\b|!)|client\s+connected|tersambung\s+ke\s+whatsapp|terhubung\s+(?:ke\s+whatsapp|sebagai))/i.test(
     clean
   );
 }
@@ -393,6 +441,16 @@ async function fetchJsonWithTimeout(url, headers = {}, timeoutMs = 2500) {
   }
 }
 
+function formatConnectedBox(phone, note = 'Semua fitur siap digunakan', label = 'TERHUBUNG 🔓') {
+  return (
+    `╭───〔 *VIDCALLS-BRIDGE* 〕\n` +
+    `│ *STATUS:* ${label}\n` +
+    (phone ? `│ *NOMOR:* +${phone}\n` : '') +
+    `│ *INFO:* ${note}\n` +
+    `╰────────────────────────`
+  );
+}
+
 const ERROR_TEMPLATES = {
   NOT_PAIRED: (_detail, p) =>
     `╭───〔 *VIDCALLS-BRIDGE* 〕\n` +
@@ -402,7 +460,7 @@ const ERROR_TEMPLATES = {
     `│         atau jalankan npx vidcalls-pair di terminal\n` +
     `╰────────────────────────`,
 
-  PAIRING_PENDING: (detail) => {
+  PAIRING_PENDING: (detail, p) => {
     if (detail?.pairing?.state === 'requesting') {
       return (
         `╭───〔 *VIDCALLS-BRIDGE* 〕\n` +
@@ -415,13 +473,15 @@ const ERROR_TEMPLATES = {
     const sisa = detail?.pairing?.expiresAt
       ? Math.max(0, Math.ceil((detail.pairing.expiresAt - Date.now()) / 1000))
       : null;
+    const modeLabel = detail?.pairing?.mode === 'manual' ? 'MANUAL' : 'OTOMATIS';
     return (
       `╭───〔 *VIDCALLS-BRIDGE* 〕\n` +
-      `│ *STATUS:* MENUNGGU PAIRING\n` +
+      `│ *STATUS:* MENUNGGU PAIRING (${modeLabel})\n` +
       (detail?.pairing?.phone ? `│ *NOMOR:* +${detail.pairing.phone}\n` : '') +
       (detail?.pairing?.code ? `│ *KODE:* *${detail.pairing.code}*\n` : '') +
       (sisa !== null ? `│ *SISA:* ${sisa} detik\n` : '') +
       `│ *INFO:* Masukkan kode di WA → Perangkat Tertaut\n` +
+      `│ *CEK:* Ketik *${p}vccek* (atau *${p}vccek force* jika sudah tertaut)\n` +
       `╰────────────────────────`
     );
   },
@@ -555,6 +615,7 @@ class VidCallsBridge {
    * @param {string[]} [options.prefixes]                Alias untuk options.prefix
    * @param {boolean} [options.inheritStdio=false]       Default false agar console tidak bentrok dengan Baileys
    * @param {boolean} [options.pairLog=false]            Tampilkan log stdout/stderr Go saat proses pair()
+   * @param {boolean} [options.autoCheckPair=true]       True = cek pairing otomatis di background; false = manual via confirmPair()
    * @param {boolean} [options.checkDeps=true]           Cek ffmpeg & yt-dlp saat start()
    * @param {boolean} [options.allowUnpairedStart=false] Tetap jalankan binary Go walau session.db belum ada
    * @param {boolean} [options.strictStart=false]        Jika true, start() melempar error saat timeout startup
@@ -575,6 +636,7 @@ class VidCallsBridge {
     this.primaryPrefix = getPrimaryPrefix(this.prefixes);
     this.inheritStdio = options.inheritStdio === true;
     this.pairLog = options.pairLog === true;
+    this.autoCheckPair = options.autoCheckPair !== false;
     this.checkDeps = options.checkDeps !== false;
     this.allowUnpairedStart = options.allowUnpairedStart === true;
     this.strictStart = options.strictStart === true;
@@ -601,18 +663,50 @@ class VidCallsBridge {
     // State pairing via command
     this._pairProc = null;
     this._pairAttemptId = 0;
+    this._pairAutoCheck = this.autoCheckPair;
     this._pairCleanupOnCancel = false;
+    this._pairBaseUrl = null;
+    this._pairToken = null;
+    this._tryPromotePair = null;
     this._clearPairTimers = () => {};
     this._pairing = {
       state: 'idle',
       phone: null,
       code: null,
+      mode: this.autoCheckPair ? 'auto' : 'manual',
       pairedAt: null,
       expiresAt: null,
       message: '',
     };
 
     this._cleanup = () => this.stop();
+  }
+
+  _clearPairMeta() {
+    this._tryPromotePair = null;
+    this._pairBaseUrl = null;
+    this._pairToken = null;
+  }
+
+  _cleanupExitedPairProc() {
+    if (!this._pairProc) return false;
+    if (this._pairProc.exitCode === null && !this._pairProc.killed) return false;
+
+    this._clearPairTimers();
+    this._clearPairTimers = () => {};
+    this._pairProc = null;
+    this._clearPairMeta();
+    this._pairAutoCheck = this.autoCheckPair;
+    if (this._pairing.state === 'waiting' || this._pairing.state === 'requesting') {
+      this._pairing = {
+        ...this._pairing,
+        state: this._hasSessionFile() ? 'idle' : 'failed',
+        code: null,
+        expiresAt: null,
+        message: '',
+      };
+    }
+    return true;
   }
 
   _resolvePrefix(override) {
@@ -734,36 +828,26 @@ class VidCallsBridge {
   }
 
   async _probeEngineReady(baseUrl, token, timeoutMs = 2500) {
-    const health = await fetchJsonWithTimeout(`${baseUrl}/health`, {}, timeoutMs);
-    if (!health || !health.ok) {
+    const [health, st] = await Promise.all([
+      fetchJsonWithTimeout(`${baseUrl}/health`, {}, timeoutMs),
+      fetchJsonWithTimeout(`${baseUrl}/api/status`, { 'X-API-Key': token }, timeoutMs),
+    ]);
+
+    const healthReachable = Boolean(health && typeof health === 'object' && health.ok !== false);
+    const statusReachable = Boolean(st && typeof st === 'object' && st.ok !== false);
+    if (!healthReachable && !statusReachable) {
       return { reachable: false, paired: false, connected: false, jid: '' };
     }
 
-    if (health.paired === false) {
-      return { reachable: true, paired: false, connected: false, jid: '' };
-    }
-
-    const st = await fetchJsonWithTimeout(
-      `${baseUrl}/api/status`,
-      { 'X-API-Key': token },
-      timeoutMs
+    const evaluated = evaluateEngineState(
+      healthReachable ? health : null,
+      statusReachable ? st : null
     );
-    if (st && st.ok !== false) {
-      const paired = Boolean(st.paired ?? health.paired);
-      const connected = st.connected !== undefined ? Boolean(st.connected) && paired : paired;
-      return {
-        reachable: true,
-        paired,
-        connected,
-        jid: st.jid || health.jid || '',
-      };
-    }
-
     return {
       reachable: true,
-      paired: health.paired === true,
-      connected: health.paired === true,
-      jid: health.jid || '',
+      paired: evaluated.paired,
+      connected: evaluated.connected,
+      jid: evaluated.jid,
     };
   }
 
@@ -961,6 +1045,7 @@ class VidCallsBridge {
             state: 'paired',
             phone: readyInfo.jid ? cleanDigits(readyInfo.jid) : this._pairing.phone,
             code: null,
+            mode: this._pairing.mode || (this.autoCheckPair ? 'auto' : 'manual'),
             pairedAt: this._pairing.pairedAt || Date.now(),
             expiresAt: null,
             message: 'Terhubung dan siap digunakan',
@@ -1004,6 +1089,8 @@ class VidCallsBridge {
     this._clearPairTimers = () => {};
     const pairProc = this._pairProc;
     this._pairProc = null;
+    this._clearPairMeta();
+    this._pairAutoCheck = this.autoCheckPair;
     if (pairProc && pairProc.exitCode === null && !pairProc.killed) {
       try {
         pairProc.kill('SIGTERM');
@@ -1025,6 +1112,8 @@ class VidCallsBridge {
     const options = isObj ? targetPhoneOrOpts : maybeOptions || {};
     const {
       reset = false,
+      mode,
+      autoCheck,
       prefix,
       onPaired,
       onPairFailed,
@@ -1033,6 +1122,16 @@ class VidCallsBridge {
       pairWaitTimeoutMs = this.pairWaitTimeoutMs,
     } = options;
     const p = this._resolvePrefix(prefix);
+
+    const effectiveAutoCheck =
+      mode === 'manual'
+        ? false
+        : mode === 'auto'
+        ? true
+        : autoCheck !== undefined
+        ? Boolean(autoCheck)
+        : this.autoCheckPair;
+    const pairMode = effectiveAutoCheck ? 'auto' : 'manual';
 
     const phone = normalizePhone(rawPhone);
     if (phone.length < 9 || phone.length > 16) {
@@ -1072,6 +1171,7 @@ class VidCallsBridge {
 
     const prevPair = this._pairProc;
     this._pairProc = null;
+    this._clearPairMeta();
     const prevEngine = this._stopEngineOnly();
 
     await Promise.all([
@@ -1092,6 +1192,7 @@ class VidCallsBridge {
     }
     const cleanupOnFail = reset || !hadSessionBefore;
     this._pairCleanupOnCancel = cleanupOnFail;
+    this._pairAutoCheck = effectiveAutoCheck;
     this._lastStartError = null;
 
     const port = await getFreePort(this._host);
@@ -1109,6 +1210,7 @@ class VidCallsBridge {
       state: 'requesting',
       phone,
       code: null,
+      mode: pairMode,
       pairedAt: null,
       expiresAt: null,
       message: 'Meminta kode pairing...',
@@ -1168,7 +1270,7 @@ class VidCallsBridge {
       let fallbackTimer = null;
       let waitTimer = null;
       let healthTimer = null;
-      let healthInFlight = false;
+      let inFlightPromote = null;
 
       const clearTimers = () => {
         if (codeTimer) clearTimeout(codeTimer);
@@ -1196,12 +1298,16 @@ class VidCallsBridge {
         }
       };
 
-      const promotePaired = (jid = '') => {
+      const promotePaired = (jid = '', { skipCallback = false } = {}) => {
         if (promoted || this._pairAttemptId !== attemptId) return;
         promoted = true;
         clearTimers();
         this._pairCleanupOnCancel = false;
-        if (this._pairProc === proc) this._pairProc = null;
+        if (this._pairProc === proc) {
+          this._pairProc = null;
+          this._clearPairMeta();
+        }
+        this._pairAutoCheck = this.autoCheckPair;
 
         this._proc = proc;
         this._port = port;
@@ -1210,10 +1316,12 @@ class VidCallsBridge {
         this._lastStartError = null;
         this._attachExitCleanup();
 
+        const linkedPhone = jid ? cleanDigits(jid) : phone;
         this._pairing = {
           state: 'paired',
-          phone,
+          phone: linkedPhone,
           code: null,
+          mode: pairMode,
           pairedAt: Date.now(),
           expiresAt: null,
           message: 'Terhubung dan siap digunakan',
@@ -1223,19 +1331,77 @@ class VidCallsBridge {
           doneResolve({
             ok: true,
             state: 'PAIRED',
-            phone,
+            mode: pairMode,
+            phone: linkedPhone,
             jid,
             message: 'WhatsApp berhasil ditautkan dan semua fitur terbuka',
-            formatted:
-              `╭───〔 *VIDCALLS-BRIDGE* 〕\n` +
-              `│ *STATUS:* TERHUBUNG 🔓\n` +
-              `│ *NOMOR:* +${phone}\n` +
-              `│ *INFO:* Semua fitur siap digunakan\n` +
-              `╰────────────────────────`,
+            formatted: formatConnectedBox(linkedPhone),
           });
         }
-        notifyPaired({ phone, jid });
+        if (!skipCallback) {
+          notifyPaired({ phone: linkedPhone, jid });
+        }
       };
+
+      const tryPromote = (probeTimeoutMs = 1800, { skipCallback = false } = {}) => {
+        if (promoted) {
+          return Promise.resolve({
+            promoted: true,
+            reachable: true,
+            paired: true,
+            connected: true,
+            jid: '',
+          });
+        }
+        if (this._pairAttemptId !== attemptId || proc.exitCode !== null) {
+          return Promise.resolve({
+            promoted: false,
+            reachable: false,
+            paired: false,
+            connected: false,
+            jid: '',
+          });
+        }
+        if (inFlightPromote) return inFlightPromote;
+        inFlightPromote = (async () => {
+          try {
+            const probe = await this._probeEngineReady(baseUrl, token, probeTimeoutMs);
+            if (promoted || this._pairAttemptId !== attemptId) {
+              return {
+                promoted,
+                reachable: probe.reachable,
+                paired: probe.paired,
+                connected: probe.connected,
+                jid: probe.jid || '',
+              };
+            }
+            if (probe.reachable && probe.paired) {
+              promotePaired(probe.jid || '', { skipCallback });
+              return {
+                promoted: true,
+                reachable: true,
+                paired: true,
+                connected: probe.connected,
+                jid: probe.jid || '',
+              };
+            }
+            return {
+              promoted: false,
+              reachable: probe.reachable,
+              paired: probe.paired,
+              connected: probe.connected,
+              jid: probe.jid || '',
+            };
+          } finally {
+            inFlightPromote = null;
+          }
+        })();
+        return inFlightPromote;
+      };
+
+      this._pairBaseUrl = baseUrl;
+      this._pairToken = token;
+      this._tryPromotePair = tryPromote;
 
       const failCurrent = async (reason, message, killProc = true, checkProbeFirst = false) => {
         if (this._pairAttemptId !== attemptId || promoted) return;
@@ -1243,16 +1409,17 @@ class VidCallsBridge {
 
         // Pastikan tidak membunuh/menghapus session.db jika ternyata baru saja sukses pairing
         if (checkProbeFirst && proc.exitCode === null) {
-          const probe = await this._probeEngineReady(baseUrl, token, 1500);
-          if (this._pairAttemptId !== attemptId || promoted) return;
-          if (probe.reachable && probe.paired) {
-            return promotePaired(probe.jid || '');
-          }
+          const res = await tryPromote();
+          if (res.promoted || this._pairAttemptId !== attemptId || promoted) return;
         }
 
         this._pairCleanupOnCancel = false;
         if (cleanupOnFail) this._removeSessionFiles();
-        if (this._pairProc === proc) this._pairProc = null;
+        if (this._pairProc === proc) {
+          this._pairProc = null;
+          this._clearPairMeta();
+        }
+        this._pairAutoCheck = this.autoCheckPair;
         if (killProc && proc.exitCode === null && !proc.killed) {
           try {
             proc.kill('SIGTERM');
@@ -1262,6 +1429,7 @@ class VidCallsBridge {
           state: 'failed',
           phone,
           code: null,
+          mode: pairMode,
           pairedAt: null,
           expiresAt: null,
           message,
@@ -1285,24 +1453,15 @@ class VidCallsBridge {
         }
       };
 
-      const scheduleHealthPoll = (delayMs = 1500) => {
+      const scheduleHealthPoll = (delayMs = 1200) => {
+        if (!effectiveAutoCheck) return;
         if (promoted || this._pairAttemptId !== attemptId || proc.exitCode !== null) return;
         if (healthTimer) clearTimeout(healthTimer);
         healthTimer = setTimeout(async () => {
           if (promoted || this._pairAttemptId !== attemptId || proc.exitCode !== null) return;
-          if (!healthInFlight) {
-            healthInFlight = true;
-            try {
-              const probe = await this._probeEngineReady(baseUrl, token, 2000);
-              if (probe.reachable && probe.paired) {
-                promotePaired(probe.jid || '');
-                return;
-              }
-            } finally {
-              healthInFlight = false;
-            }
-          }
-          scheduleHealthPoll(sawPairedText ? 700 : 1500);
+          const res = await tryPromote();
+          if (res.promoted) return;
+          scheduleHealthPoll(sawPairedText ? 500 : 1200);
         }, delayMs);
       };
 
@@ -1364,14 +1523,22 @@ class VidCallsBridge {
               state: 'waiting',
               phone,
               code: codeFound,
+              mode: pairMode,
               pairedAt: null,
               expiresAt,
-              message: 'Menunggu konfirmasi di WhatsApp',
+              message: effectiveAutoCheck
+                ? 'Menunggu konfirmasi di WhatsApp'
+                : `Menunggu cek manual (${p}vccek)`,
             };
+
+            const modeHint = effectiveAutoCheck
+              ? `│ *CEK   :* Otomatis (manual: *${p}vccek*)`
+              : `│ *CEK   :* Manual — ketik *${p}vccek* selesai taut`;
 
             doneResolve({
               ok: true,
               state: 'WAITING_CONFIRM',
+              mode: pairMode,
               phone,
               code: codeFound,
               pairing_code: codeFound,
@@ -1382,6 +1549,7 @@ class VidCallsBridge {
                 `│ *NOMOR :* +${phone}\n` +
                 `│ *KODE  :* *${codeFound}*\n` +
                 `│ *BATAS :* ${expiresSec} detik\n` +
+                `${modeHint}\n` +
                 `├────────────────────────\n` +
                 `│ Buka WhatsApp → Perangkat\n` +
                 `│ Tertaut → Tautkan dengan\n` +
@@ -1397,7 +1565,7 @@ class VidCallsBridge {
                 true
               );
             }, pairWaitTimeoutMs);
-            scheduleHealthPoll(1000);
+            scheduleHealthPoll(800);
             return;
           }
         }
@@ -1409,7 +1577,16 @@ class VidCallsBridge {
 
         if (!sawPairedText && isPairSuccessLine(text)) {
           sawPairedText = true;
-          scheduleHealthPoll(400);
+          if (effectiveAutoCheck) {
+            tryPromote().then((res) => {
+              if (!res.promoted) scheduleHealthPoll(500);
+            });
+          } else {
+            this._pairing = {
+              ...this._pairing,
+              message: `Terdeteksi tertaut — ketik ${p}vccek untuk konfirmasi`,
+            };
+          }
         }
       };
 
@@ -1462,7 +1639,7 @@ class VidCallsBridge {
         }
       }, pairTimeoutMs);
 
-      scheduleHealthPoll(1200);
+      scheduleHealthPoll(1000);
 
       proc.on('error', (err) => {
         if (promoted) {
@@ -1484,7 +1661,11 @@ class VidCallsBridge {
           return;
         }
 
-        if (this._pairProc === proc) this._pairProc = null;
+        if (this._pairProc === proc) {
+          this._pairProc = null;
+          this._clearPairMeta();
+        }
+        this._pairAutoCheck = this.autoCheckPair;
         if (this._pairAttemptId !== attemptId) return;
 
         if (sawPairedText && code === 0 && this._hasSessionFile()) {
@@ -1493,6 +1674,7 @@ class VidCallsBridge {
             state: 'paired',
             phone,
             code: null,
+            mode: pairMode,
             pairedAt: Date.now(),
             expiresAt: null,
             message: 'Pairing selesai, menyalakan engine...',
@@ -1501,14 +1683,10 @@ class VidCallsBridge {
             doneResolve({
               ok: true,
               state: 'PAIRED',
+              mode: pairMode,
               phone,
               message: 'WhatsApp berhasil ditautkan',
-              formatted:
-                `╭───〔 *VIDCALLS-BRIDGE* 〕\n` +
-                `│ *STATUS:* TERHUBUNG 🔓\n` +
-                `│ *NOMOR:* +${phone}\n` +
-                `│ *INFO:* Semua fitur siap digunakan\n` +
-                `╰────────────────────────`,
+              formatted: formatConnectedBox(phone),
             });
           }
           this.start().catch(() => {});
@@ -1530,6 +1708,160 @@ class VidCallsBridge {
     return this.pair(phone, options);
   }
 
+  async confirmPair(options = {}) {
+    const {
+      force = false,
+      prefix,
+      silentCallback = false,
+      timeoutMs = this.timeoutMs,
+    } = options;
+    const p = this._resolvePrefix(prefix);
+
+    const bin = this._resolveBinary();
+    if (!bin.ok) {
+      return this._withNotice(bin, prefix);
+    }
+
+    this._cleanupExitedPairProc();
+
+    // 1. Jika masih ada proses pairing aktif, cek langsung sekarang (manual check)
+    if (this._pairProc) {
+      const probeTimeout = Math.min(timeoutMs, 3500);
+      const probe =
+        typeof this._tryPromotePair === 'function'
+          ? await this._tryPromotePair(probeTimeout, { skipCallback: silentCallback })
+          : { promoted: false, reachable: false, paired: false, connected: false, jid: '' };
+
+      if (probe.promoted) {
+        const linked = cleanDigits(probe.jid) || this._pairing.phone || '';
+        return {
+          ok: true,
+          state: 'PAIRED',
+          paired: true,
+          connected: probe.connected !== false,
+          source: 'pair_probe',
+          phone: linked,
+          jid: probe.jid || '',
+          message: 'Pairing terverifikasi dan semua fitur terbuka',
+          formatted: formatConnectedBox(
+            linked,
+            'Cek manual berhasil — semua fitur siap digunakan'
+          ),
+        };
+      }
+
+      // Jika user pakai mode force (mis. di HP sudah tertaut tapi API Go telat update)
+      if (force) {
+        if (!this._hasSessionFile()) {
+          return {
+            ok: false,
+            code: 'PAIRING_PENDING',
+            paired: false,
+            connected: false,
+            pairing: { ...this._pairing },
+            message: 'File session.db belum terbentuk. Masukkan kode di WA dulu lalu ulangi.',
+            formatted: formatVcNotice(
+              'PAIRING_PENDING',
+              { pairing: this._pairing },
+              p
+            ),
+          };
+        }
+
+        // Jaga agar session.db tidak ikut terhapus saat proses pairing dihentikan
+        this._pairCleanupOnCancel = false;
+        await this.cancelPair();
+        await this.start();
+
+        const reloaded = await this.checkStatus({ probePair: true });
+        if (reloaded.ok && reloaded.paired && reloaded.connected) {
+          const linked = cleanDigits(reloaded.jid) || this._pairing.phone || '';
+          return {
+            ok: true,
+            state: 'PAIRED',
+            paired: true,
+            connected: true,
+            source: 'force_restart',
+            phone: linked,
+            jid: reloaded.jid || '',
+            status: reloaded,
+            message: 'Sesi berhasil dimuat ulang dan semua fitur terbuka',
+            formatted: formatConnectedBox(
+              linked,
+              'Reload sesi berhasil — semua fitur siap digunakan'
+            ),
+          };
+        }
+
+        return {
+          ok: false,
+          code: reloaded.code,
+          paired: reloaded.paired,
+          connected: reloaded.connected,
+          status: reloaded,
+          message: reloaded.message,
+          formatted: formatVcNotice(reloaded.code, reloaded, p),
+        };
+      }
+
+      // Belum terdeteksi terhubung — kembalikan status pending + petunjuk force
+      const pendingInfo = { ...this._pairing };
+      return {
+        ok: false,
+        code: 'PAIRING_PENDING',
+        paired: false,
+        connected: false,
+        reachable: probe.reachable,
+        pairing: pendingInfo,
+        message: probe.reachable
+          ? 'Engine belum melaporkan tertaut. Jika di HP sudah tertaut, jalankan mode force.'
+          : 'Engine belum merespons status pairing. Tunggu sebentar lalu cek ulang.',
+        formatted: formatVcNotice('PAIRING_PENDING', { pairing: pendingInfo }, p),
+      };
+    }
+
+    // 2. Tidak ada proses pairing — jika engine belum jalan tapi session.db ada, nyalakan dulu
+    if (!this._proc && this._hasSessionFile()) {
+      await this.start();
+    } else if (this._proc && force && this._hasSessionFile()) {
+      this._lifecycleGen++;
+      const prevEngine = this._stopEngineOnly();
+      await terminateProc(prevEngine, 2000);
+      await this.start();
+    }
+
+    const st = await this.checkStatus({ probePair: true });
+    if (st.ok && st.paired && st.connected) {
+      const linked = cleanDigits(st.jid) || this._pairing.phone || '';
+      return {
+        ok: true,
+        state: 'PAIRED',
+        paired: true,
+        connected: true,
+        source: force ? 'force_restart' : 'engine_status',
+        phone: linked,
+        jid: st.jid || '',
+        status: st,
+        message: 'WhatsApp sudah terhubung dan siap digunakan',
+        formatted: formatConnectedBox(linked),
+      };
+    }
+
+    return {
+      ok: false,
+      code: st.code,
+      paired: st.paired,
+      connected: st.connected,
+      status: st,
+      message: st.message,
+      formatted: formatVcNotice(st.code, st, p),
+    };
+  }
+
+  checkPair(options = {}) {
+    return this.confirmPair(options);
+  }
+
   async cancelPair() {
     this._pairAttemptId++;
     this._clearPairTimers();
@@ -1537,6 +1869,8 @@ class VidCallsBridge {
 
     const proc = this._pairProc;
     this._pairProc = null;
+    this._clearPairMeta();
+    this._pairAutoCheck = this.autoCheckPair;
     await terminateProc(proc, 2000);
 
     if (this._pairCleanupOnCancel) {
@@ -1548,6 +1882,7 @@ class VidCallsBridge {
       state: 'idle',
       phone: null,
       code: null,
+      mode: this.autoCheckPair ? 'auto' : 'manual',
       pairedAt: null,
       expiresAt: null,
       message: '',
@@ -1568,6 +1903,7 @@ class VidCallsBridge {
       state: 'idle',
       phone: null,
       code: null,
+      mode: this.autoCheckPair ? 'auto' : 'manual',
       pairedAt: null,
       expiresAt: null,
       message: '',
@@ -1660,7 +1996,7 @@ class VidCallsBridge {
     return res;
   }
 
-  async checkStatus() {
+  async checkStatus(options = {}) {
     const bin = this._resolveBinary();
     const deps = this._detectDeps();
 
@@ -1679,6 +2015,17 @@ class VidCallsBridge {
       };
     }
 
+    this._cleanupExitedPairProc();
+
+    const shouldProbePair =
+      options && options.probePair !== undefined
+        ? Boolean(options.probePair)
+        : this._pairAutoCheck !== false;
+
+    if (this._pairProc && shouldProbePair && typeof this._tryPromotePair === 'function') {
+      await this._tryPromotePair();
+    }
+
     if (
       this._pairProc &&
       (this._pairing.state === 'waiting' || this._pairing.state === 'requesting')
@@ -1694,6 +2041,8 @@ class VidCallsBridge {
         message:
           this._pairing.state === 'requesting'
             ? 'Sedang meminta kode pairing...'
+            : this._pairing.mode === 'manual'
+            ? 'Mode manual: ketik vccek setelah memasukkan kode di WA'
             : 'Menunggu konfirmasi kode pairing di WhatsApp',
       };
     }
@@ -1714,8 +2063,12 @@ class VidCallsBridge {
       };
     }
 
-    const health = await this._req('/health', {}, this.timeoutMs, false);
-    if (!health.ok) {
+    const [health, st] = await Promise.all([
+      this._req('/health', {}, this.timeoutMs, false),
+      this._req('/api/status', {}, this.timeoutMs, true),
+    ]);
+
+    if (!health.ok && !st.ok) {
       return {
         ok: false,
         code: health.code,
@@ -1727,43 +2080,61 @@ class VidCallsBridge {
       };
     }
 
-    if (health.paired === false) {
+    const evaluated = evaluateEngineState(health.ok ? health : null, st.ok ? st : null);
+    if (!evaluated.paired) {
+      if (this._pairing.state === 'paired') {
+        this._pairing = {
+          ...this._pairing,
+          state: 'idle',
+          code: null,
+          expiresAt: null,
+        };
+      }
       return {
         ok: false,
         code: 'NOT_PAIRED',
         paired: false,
         connected: false,
-        active_call: Boolean(health.active),
+        active_call: Boolean(
+          (st.ok && (st.active || st.active_call)) || (health.ok && health.active)
+        ),
         deps,
         message: 'WhatsApp belum ditautkan',
       };
     }
 
-    const st = await this._req('/api/status', {}, this.timeoutMs, true);
     if (!st.ok) {
       return {
         ok: false,
         code: st.code,
-        paired: Boolean(health.paired),
+        paired: true,
         connected: false,
-        active_call: Boolean(health.active),
+        active_call: Boolean(health.ok && health.active),
+        jid: evaluated.jid,
         deps,
         message: st.message,
       };
     }
 
-    const paired = Boolean(st.paired ?? health.paired);
-    const connected = st.connected !== false && paired;
-    const activeCall = Boolean(st.active || st.active_call);
+    const paired = evaluated.paired;
+    const connected = evaluated.connected;
+    const activeCall = Boolean(st.active || st.active_call || (health.ok && health.active));
 
     let code = 'READY';
     let message = 'Terhubung dan siap digunakan';
-    if (!paired) {
-      code = 'NOT_PAIRED';
-      message = 'WhatsApp belum ditautkan';
-    } else if (!connected) {
+    if (!connected) {
       code = 'RECONNECTING';
       message = 'Engine sedang menyambung ulang ke WA';
+    } else if (this._pairing.state !== 'paired') {
+      this._pairing = {
+        ...this._pairing,
+        state: 'paired',
+        phone: evaluated.jid ? cleanDigits(evaluated.jid) : this._pairing.phone,
+        code: null,
+        pairedAt: this._pairing.pairedAt || Date.now(),
+        expiresAt: null,
+        message: 'Terhubung dan siap digunakan',
+      };
     }
 
     return {
@@ -1771,7 +2142,7 @@ class VidCallsBridge {
       code,
       paired,
       connected,
-      jid: st.jid || health.jid || '',
+      jid: evaluated.jid,
       active_call: activeCall,
       call: st.call,
       deps,
@@ -1779,8 +2150,8 @@ class VidCallsBridge {
     };
   }
 
-  status() {
-    return this.checkStatus();
+  status(options = {}) {
+    return this.checkStatus(options);
   }
 
   async ensureReady({
@@ -1856,10 +2227,11 @@ class VidCallsBridge {
     if (st.code === 'BINARY_MISSING') badge = 'BINARY TIDAK DITEMUKAN';
     else if (st.code === 'UNSUPPORTED_PLATFORM') badge = 'PLATFORM BELUM DIDUKUNG';
     else if (st.code === 'PAIRING_PENDING') {
+      const modeTag = st.pairing?.mode === 'manual' ? 'MANUAL' : 'AUTO';
       badge =
         st.pairing?.state === 'requesting'
           ? `MEMINTA KODE PAIRING (+${st.pairing?.phone || ''})`
-          : `MENUNGGU PAIRING (+${st.pairing?.phone || ''})`;
+          : `MENUNGGU PAIRING • ${modeTag} (+${st.pairing?.phone || ''})`;
     } else if (st.code === 'ENGINE_OFFLINE') badge = 'ENGINE OFFLINE';
     else if (st.code === 'ENGINE_TIMEOUT') badge = 'ENGINE TIMEOUT';
     else if (st.code === 'RECONNECTING') badge = 'RECONNECTING...';
@@ -1877,8 +2249,12 @@ class VidCallsBridge {
     let footerHint = '';
     if (st.code === 'NOT_PAIRED') {
       footerHint = `\n_WhatsApp belum ditautkan (fitur terkunci). Ketik *${p}vcpair 628xxx* (owner) untuk pairing._`;
-    } else if (st.code === 'PAIRING_PENDING' && st.pairing?.code) {
-      footerHint = `\n_Masukkan kode *${st.pairing.code}* di WhatsApp → Perangkat Tertaut._`;
+    } else if (st.code === 'PAIRING_PENDING') {
+      if (st.pairing?.mode === 'manual') {
+        footerHint = `\n_Mode manual: ketik *${p}vccek* setelah memasukkan kode di WA (atau *${p}vccek force*)._`;
+      } else if (st.pairing?.code) {
+        footerHint = `\n_Masukkan kode *${st.pairing.code}* di WA → Perangkat Tertaut (atau cek manual: *${p}vccek*)._`;
+      }
     }
 
     return (
@@ -1889,7 +2265,8 @@ class VidCallsBridge {
       `│ *Prefix  :* ${prefixListText}\n` +
       `├────────────────────────\n` +
       `│ • *${p}vcstatus* — Cek status & media\n` +
-      `│ • *${p}vcpair <nomor>* — Pairing via chat\n` +
+      `│ • *${p}vcpair <nomor> [manual|auto|reset]*\n` +
+      `│ • *${p}vccek [force]* — Cek/konfirmasi pairing\n` +
       `│ • *${p}vccancel* — Batalkan pairing\n` +
       `│ • *${p}vcunpair* — Hapus sesi WA\n` +
       `│ • ${lock} *${p}cari <judul>* — Cari YouTube\n` +
